@@ -6,6 +6,8 @@ export type EnergyLevel = 'baixa' | 'media' | 'alta';
 
 export type EstimatedMinutes = 2 | 5 | 15 | 30 | 60;
 
+export type SyncStatus = 'pending' | 'synced' | 'error';
+
 export interface Subtask {
   id: string;
   title: string;
@@ -37,6 +39,7 @@ export type BoxIconId =
 
 export interface TaskList {
   id?: number;
+  uuid?: string;
   name: string;
   color: BoxColorId;
   icon: BoxIconId;
@@ -48,10 +51,14 @@ export interface TaskList {
   archivedAt?: number | null;
   createdAt: number;
   updatedAt: number;
+  syncStatus?: SyncStatus;
+  deletedAt?: number | null;
+  lastSyncedAt?: number | null;
 }
 
 export interface Task {
   id?: number;
+  uuid?: string;
   listId: number;
   title: string;
   description?: string;
@@ -65,6 +72,9 @@ export interface Task {
   energy?: EnergyLevel | null;
   createdAt: number;
   updatedAt: number;
+  syncStatus?: SyncStatus;
+  deletedAt?: number | null;
+  lastSyncedAt?: number | null;
 }
 
 export interface ToDoMindBackupPayload {

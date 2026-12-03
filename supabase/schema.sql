@@ -1,0 +1,73 @@
+-- ============================================================================
+-- ToDoMind v3.0 — Schema Supabase (Postgres + Row Level Security)
+-- Execute este script no SQL Editor do seu projeto Supabase.
+-- ============================================================================
+
+create table if not exists public.task_lists (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  uuid uuid not null,
+  name text not null,
+  color text not null default 'blue',
+  icon text not null default 'list',
+  pinned boolean not null default false,
+  sort_order integer not null default 0,
+  is_inbox boolean not null default false,
+  sort_mode text not null default 'auto',
+  is_reusable boolean not null default false,
+  archived_at bigint,
+  created_at bigint not null,
+  updated_at bigint not null,
+  deleted_at bigint,
+  primary key (user_id, uuid)
+);
+
+create index if not exists idx_task_lists_user_updated
+  on public.task_lists (user_id, updated_at);
+
+create table if not exists public.tasks (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  uuid uuid not null,
+  list_uuid uuid not null,
+  title text not null,
+  description text not null default '',
+  priority text not null default 'media',
+  due_date text,
+  due_time text,
+  completed boolean not null default false,
+  sort_order integer not null default 0,
+  subtasks jsonb not null default '[]'::jsonb,
+  estimated_minutes integer,
+  energy text,
+  created_at bigint not null,
+  updated_at bigint not null,
+  deleted_at bigint,
+  primary key (user_id, uuid),
+  constraint fk_tasks_list
+    foreign key (user_id, list_uuid)
+    references public.task_lists (user_id, uuid)
+    on delete cascade
+);
+
+create index if not exists idx_tasks_user_updated
+  on public.tasks (user_id, updated_at);
+
+create index if not exists idx_tasks_user_list
+  on public.tasks (user_id, list_uuid);
+
+-- Habilita Row Level Security (cada usuário acessa apenas seus próprios dados)
+alter table public.task_lists enable row level security;
+alter table public.tasks enable row level security;
+
+drop policy if exists "task_lists_own_rows" on public.task_lists;
+create policy "task_lists_own_rows"
+  on public.task_lists
+  for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "tasks_own_rows" on public.tasks;
+create policy "tasks_own_rows"
+  on public.tasks
+  for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);

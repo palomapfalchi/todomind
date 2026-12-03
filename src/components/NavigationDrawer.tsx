@@ -4,12 +4,19 @@ import {
   ArrowUpDown,
   Bell,
   BellOff,
+  CheckCircle2,
+  Cloud,
+  CloudOff,
   HardDriveDownload,
   LayoutGrid,
+  LogIn,
   Moon,
+  RefreshCw,
   Sun,
+  WifiOff,
   X,
 } from 'lucide-react';
+import type { CloudSyncState } from '../hooks/useCloudSync';
 
 interface NavigationDrawerProps {
   open: boolean;
@@ -20,7 +27,13 @@ interface NavigationDrawerProps {
   remindersEnabled: boolean;
   remindersSupported: boolean;
   theme: 'light' | 'dark';
+  cloudConfigured: boolean;
+  cloudUserEmail: string | null;
+  cloudSyncState: CloudSyncState;
+  cloudPendingCount: number;
   onClose: () => void;
+  onOpenAccount: () => void;
+  onSyncNow: () => void;
   onSelectHome: () => void;
   onSelectArchived: () => void;
   onToggleReorderBoxes: () => void;
@@ -38,7 +51,13 @@ export function NavigationDrawer({
   remindersEnabled,
   remindersSupported,
   theme,
+  cloudConfigured,
+  cloudUserEmail,
+  cloudSyncState,
+  cloudPendingCount,
   onClose,
+  onOpenAccount,
+  onSyncNow,
   onSelectHome,
   onSelectArchived,
   onToggleReorderBoxes,
@@ -57,6 +76,14 @@ export function NavigationDrawer({
 
   if (!open) return null;
 
+  const syncBadgeLabel = (() => {
+    if (cloudSyncState === 'syncing') return 'Sincronizando...';
+    if (cloudSyncState === 'offline') return 'Offline';
+    if (cloudSyncState === 'error') return 'Erro sync';
+    if (cloudPendingCount > 0) return `Pendente (${cloudPendingCount})`;
+    return 'Sincronizado';
+  })();
+
   return (
     <div
       className="drawer-backdrop"
@@ -71,7 +98,7 @@ export function NavigationDrawer({
         <div className="drawer-header">
           <div>
             <h2 className="drawer-brand">ToDoMind</h2>
-            <span className="drawer-version">v2.5 · Offline-first</span>
+            <span className="drawer-version">v3.0 · Offline-first + Nuvem</span>
           </div>
           <button
             type="button"
@@ -84,6 +111,83 @@ export function NavigationDrawer({
         </div>
 
         <div className="drawer-scroll">
+          <div className="drawer-section">
+            <span className="drawer-section-label">Conta & Nuvem</span>
+
+            {cloudUserEmail ? (
+              <div className="drawer-account-card">
+                <button
+                  type="button"
+                  className="drawer-account-main"
+                  onClick={() => {
+                    onClose();
+                    onOpenAccount();
+                  }}
+                >
+                  <div className="drawer-account-avatar" aria-hidden="true">
+                    {cloudUserEmail.slice(0, 1).toUpperCase()}
+                  </div>
+                  <div className="drawer-account-info">
+                    <span className="drawer-account-email">
+                      {cloudUserEmail}
+                    </span>
+                    <span
+                      className={`drawer-account-status is-${cloudSyncState}`}
+                    >
+                      {cloudSyncState === 'syncing' && (
+                        <RefreshCw size={11} className="spin-icon" />
+                      )}
+                      {cloudSyncState === 'synced' && <CheckCircle2 size={11} />}
+                      {cloudSyncState === 'offline' && <WifiOff size={11} />}
+                      {cloudSyncState === 'error' && <CloudOff size={11} />}
+                      <span>{syncBadgeLabel}</span>
+                    </span>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn-sm drawer-account-sync-btn"
+                  aria-label="Sincronizar agora"
+                  title="Sincronizar agora"
+                  disabled={
+                    cloudSyncState === 'syncing' || cloudSyncState === 'offline'
+                  }
+                  onClick={onSyncNow}
+                >
+                  <RefreshCw
+                    size={15}
+                    className={cloudSyncState === 'syncing' ? 'spin-icon' : ''}
+                  />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="drawer-account-cta"
+                onClick={() => {
+                  onClose();
+                  onOpenAccount();
+                }}
+              >
+                <span className="drawer-account-cta-icon">
+                  {cloudConfigured ? <LogIn size={16} /> : <Cloud size={16} />}
+                </span>
+                <span className="drawer-account-cta-text">
+                  <strong>
+                    {cloudConfigured
+                      ? 'Entrar ou criar conta'
+                      : 'Ativar nuvem (Supabase)'}
+                  </strong>
+                  <small>
+                    {cloudConfigured
+                      ? 'Sincronize celular e computador'
+                      : 'Opcional · app segue 100% offline'}
+                  </small>
+                </span>
+              </button>
+            )}
+          </div>
+
           <div className="drawer-section">
             <span className="drawer-section-label">Visões</span>
 

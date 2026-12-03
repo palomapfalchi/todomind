@@ -98,20 +98,32 @@ export function TaskFormModal({
     }
   };
 
+  const handleUpdateSubtaskTitle = (subtaskId: string, nextTitle: string) => {
+    setSubtasks((prev) =>
+      prev.map((item) =>
+        item.id === subtaskId ? { ...item, title: nextTitle } : item
+      )
+    );
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !listId) return;
 
+    const cleanedSubtasks = subtasks
+      .map((item) => ({ ...item, title: item.title.trim() }))
+      .filter((item) => item.title.length > 0);
+
     const finalSubtasks = newSubtaskTitle.trim()
       ? [
-          ...subtasks,
+          ...cleanedSubtasks,
           {
             id: createSubtaskId(),
             title: newSubtaskTitle.trim(),
             completed: false,
           },
         ]
-      : subtasks;
+      : cleanedSubtasks;
 
     const normalizedDate = dueDate || (dueTime ? getLocalDateString(0) : null);
 
@@ -332,9 +344,22 @@ export function TaskFormModal({
                       )
                     }
                   />
-                  <span className={st.completed ? 'is-done' : ''}>
-                    {st.title}
-                  </span>
+                  <input
+                    type="text"
+                    className={`subtask-edit-input ${st.completed ? 'is-done' : ''}`}
+                    value={st.title}
+                    aria-label="Editar texto do micropasso"
+                    placeholder="Descreva o passo..."
+                    onChange={(e) =>
+                      handleUpdateSubtaskTitle(st.id, e.target.value)
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        e.currentTarget.blur();
+                      }
+                    }}
+                  />
                   <button
                     type="button"
                     className="icon-btn-xs"

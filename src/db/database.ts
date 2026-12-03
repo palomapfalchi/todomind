@@ -1,6 +1,18 @@
 import Dexie, { type Table } from 'dexie';
 import type { Task, TaskList } from './types';
 
+function generateLocalUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const tpl = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx';
+  return tpl.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
 export class ToDoMindDatabase extends Dexie {
   lists!: Table<TaskList, number>;
   tasks!: Table<Task, number>;
@@ -89,6 +101,36 @@ export class ToDoMindDatabase extends Dexie {
             task.dueTime = task.dueTime ?? null;
             task.estimatedMinutes = task.estimatedMinutes ?? null;
             task.energy = task.energy ?? null;
+          });
+      });
+
+    // Migration v5 (v3.0): Metadados de sincronização em nuvem (uuid, syncStatus, deletedAt, lastSyncedAt)
+    this.version(5)
+      .stores({
+        lists:
+          '++id, uuid, name, pinned, order, isInbox, isReusable, archivedAt, syncStatus, deletedAt, createdAt, updatedAt',
+        tasks:
+          '++id, uuid, listId, completed, priority, dueDate, dueTime, energy, estimatedMinutes, order, syncStatus, deletedAt, createdAt, updatedAt',
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table('lists')
+          .toCollection()
+          .modify((list: Partial<TaskList>) => {
+            list.uuid = list.uuid || generateLocalUuid();
+            list.syncStatus = list.syncStatus ?? 'pending';
+            list.deletedAt = list.deletedAt ?? null;
+            list.lastSyncedAt = list.lastSyncedAt ?? null;
+          });
+
+        await tx
+          .table('tasks')
+          .toCollection()
+          .modify((task: Partial<Task>) => {
+            task.uuid = task.uuid || generateLocalUuid();
+            task.syncStatus = task.syncStatus ?? 'pending';
+            task.deletedAt = task.deletedAt ?? null;
+            task.lastSyncedAt = task.lastSyncedAt ?? null;
           });
       });
   }

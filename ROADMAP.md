@@ -56,15 +56,16 @@ Plano de evolução do **ToDoMind** com foco em organização visual em caixas, 
 
 ---
 
-## v3.0 — Login por E-mail & Nuvem Offline-First (Próxima)
-- [ ] Migration Dexie `v5` (`uuid`, `syncStatus`, `deletedAt` para soft-delete, `lastSyncedAt`)
-- [ ] Autenticação com **e-mail** (Magic Link ou e-mail/senha) e login com Google (via Supabase ou Firebase) integrado ao Menu `☰`
-- [ ] Migração automática dos dados locais do dispositivo ao criar conta
-- [ ] Sincronização em segundo plano entre celular e computador mantendo a interface 100% instantânea offline
+## v3.0 — Login por E-mail, Nuvem Offline-First & Edição de Micropassos (Concluída)
+- [x] Migration Dexie `v5` (`uuid`, `syncStatus`, `deletedAt` para soft-delete, `lastSyncedAt`)
+- [x] Autenticação com **e-mail + senha**, **Magic Link** e **login com Google** via **Supabase** integrado ao Menu `☰` (com schema SQL + RLS pronto em `supabase/schema.sql`)
+- [x] Migração automática dos dados locais do dispositivo ao entrar/criar conta + reconciliação da caixa *Despejo* entre dispositivos
+- [x] Sincronização em segundo plano entre celular e computador mantendo a interface 100% instantânea offline
+- [x] **Edição de micropassos:** editar o texto dos micropassos diretamente no formulário da ação e inline no card da tarefa
 
 ---
 
-## v4.0 — Integração com Google Agenda (Na sequência)
+## v4.0 — Integração com Google Agenda (Próxima)
 - [ ] Conexão OAuth com Google Calendar via Edge/Cloud Functions (tokens protegidos no backend) acessível pelo Menu `☰`
 - [ ] Sincronização bidirecional seletiva: ações com data + horário (ou de caixas como *Compromissos*) criam/atualizam eventos no Google Agenda
 - [ ] Visão/Caixa especial **"Agenda de Hoje"** dentro do ToDoMind exibindo compromissos do Google Calendar

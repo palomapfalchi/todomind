@@ -34,6 +34,7 @@ import {
   Search,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
 import { getBoxIcon } from './constants/boxes';
 import { db } from './db/database';
@@ -61,6 +62,7 @@ import {
   toggleTaskCompleted,
   unarchiveList,
   updateList,
+  updateSubtaskTitle,
   updateTask,
 } from './db/repositories';
 import {
@@ -76,9 +78,11 @@ import {
   type Task,
   type TaskList,
 } from './db/types';
+import { useCloudSync } from './hooks/useCloudSync';
 import { useLocalReminders } from './hooks/useLocalReminders';
 import { useTheme } from './hooks/useTheme';
 import { triggerHaptic } from './utils/haptics';
+import { AccountModal } from './components/AccountModal';
 import { BackupModal } from './components/BackupModal';
 import { BoxCard } from './components/BoxCard';
 import { BoxFormModal } from './components/BoxFormModal';
@@ -175,10 +179,18 @@ export default function App() {
   const [editingList, setEditingList] = useState<TaskList | null>(null);
   const [listToDelete, setListToDelete] = useState<TaskList | null>(null);
 
-  // Modais de Ação e Backup
+  // Modais de Ação, Backup e Conta
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [backupModalOpen, setBackupModalOpen] = useState(false);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
+
+  // Edição inline de micropasso no card da ação
+  const [editingSubtask, setEditingSubtask] = useState<{
+    taskId: number;
+    subtaskId: string;
+  } | null>(null);
+  const [editingSubtaskTitle, setEditingSubtaskTitle] = useState('');
 
   const showToast = useCallback((message: string) => {
     setToastMessage(message);
@@ -226,9 +238,17 @@ export default function App() {
     }
   }, []);
 
-  // Queries reativas do IndexedDB
-  const rawLists = useLiveQuery(() => db.lists.toArray(), []);
-  const allTasks = useLiveQuery(() => db.tasks.toArray(), []);
+  const cloud = useCloudSync(showToast);
+
+  // Queries reativas do IndexedDB (ignora registros com soft-delete)
+  const rawLists = useLiveQuery(async () => {
+    const all = await db.lists.toArray();
+    return all.filter((l) => !l.deletedAt);
+  }, []);
+  const allTasks = useLiveQuery(async () => {
+    const all = await db.tasks.toArray();
+    return all.filter((t) => !t.deletedAt);
+  }, []);
 
   const allSortedLists = useMemo(() => sortLists(rawLists ?? []), [rawLists]);
 
@@ -622,6 +642,34 @@ export default function App() {
     await toggleSubtaskCompleted(taskId, subtaskId, completed);
   };
 
+  const handleStartEditSubtask = (taskId: number, subtask: Subtask) => {
+    setEditingSubtask({ taskId, subtaskId: subtask.id });
+    setEditingSubtaskTitle(subtask.title);
+  };
+
+  const handleCancelEditSubtask = () => {
+    setEditingSubtask(null);
+    setEditingSubtaskTitle('');
+  };
+
+  const handleSaveEditSubtask = async () => {
+    if (!editingSubtask) return;
+    const trimmed = editingSubtaskTitle.trim();
+    if (!trimmed) {
+      handleCancelEditSubtask();
+      return;
+    }
+    const updated = await updateSubtaskTitle(
+      editingSubtask.taskId,
+      editingSubtask.subtaskId,
+      trimmed
+    );
+    handleCancelEditSubtask();
+    if (updated) {
+      showToast('Micropasso atualizado');
+    }
+  };
+
   const handleSaveTask = async (data: {
     title: string;
     description: string;
@@ -828,27 +876,90 @@ export default function App() {
                 />
               </div>
               <ul className="subtask-inline-list">
-                {subtasks.map((st) => (
-                  <li key={st.id} className="subtask-inline-item">
-                    <label className="subtask-inline-label">
-                      <input
-                        type="checkbox"
-                        checked={st.completed}
-                        onChange={(e) =>
-                          task.id != null &&
-                          void handleToggleSubtask(
-                            task.id,
-                            st.id,
-                            e.target.checked
-                          )
-                        }
-                      />
-                      <span className={st.completed ? 'is-done' : ''}>
-                        {st.title}
-                      </span>
-                    </label>
-                  </li>
-                ))}
+                {subtasks.map((st) => {
+                  const isEditingThis =
+                    editingSubtask?.taskId === task.id &&
+                    editingSubtask?.subtaskId === st.id;
+
+                  return (
+                    <li key={st.id} className="subtask-inline-item">
+                      {isEditingThis ? (
+                        <div className="subtask-inline-edit-row">
+                          <input
+                            type="text"
+                            className="subtask-inline-edit-input"
+                            value={editingSubtaskTitle}
+                            aria-label="Editar texto do micropasso"
+                            autoFocus
+                            onChange={(e) =>
+                              setEditingSubtaskTitle(e.target.value)
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                void handleSaveEditSubtask();
+                              } else if (e.key === 'Escape') {
+                                e.preventDefault();
+                                handleCancelEditSubtask();
+                              }
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className="icon-btn-xs subtask-inline-save-btn"
+                            aria-label="Salvar micropasso"
+                            title="Salvar"
+                            disabled={!editingSubtaskTitle.trim()}
+                            onClick={() => void handleSaveEditSubtask()}
+                          >
+                            <Check size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-btn-xs"
+                            aria-label="Cancelar edição"
+                            title="Cancelar"
+                            onClick={handleCancelEditSubtask}
+                          >
+                            <X size={13} />
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="subtask-inline-row">
+                          <label className="subtask-inline-label">
+                            <input
+                              type="checkbox"
+                              checked={st.completed}
+                              onChange={(e) =>
+                                task.id != null &&
+                                void handleToggleSubtask(
+                                  task.id,
+                                  st.id,
+                                  e.target.checked
+                                )
+                              }
+                            />
+                            <span className={st.completed ? 'is-done' : ''}>
+                              {st.title}
+                            </span>
+                          </label>
+                          <button
+                            type="button"
+                            className="icon-btn-xs subtask-inline-edit-btn"
+                            aria-label={`Editar micropasso "${st.title}"`}
+                            title="Editar micropasso"
+                            onClick={() =>
+                              task.id != null &&
+                              handleStartEditSubtask(task.id, st)
+                            }
+                          >
+                            <Pencil size={12} />
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}
@@ -1414,7 +1525,13 @@ export default function App() {
         remindersEnabled={remindersEnabled}
         remindersSupported={remindersSupported}
         theme={theme}
+        cloudConfigured={cloud.configured}
+        cloudUserEmail={cloud.user?.email ?? null}
+        cloudSyncState={cloud.syncState}
+        cloudPendingCount={cloud.pendingCount}
         onClose={() => setDrawerOpen(false)}
+        onOpenAccount={() => setAccountModalOpen(true)}
+        onSyncNow={() => void cloud.syncNow(false)}
         onSelectHome={() => {
           setCurrentView('home');
           setSelectedListId(null);
@@ -1604,6 +1721,14 @@ export default function App() {
         listsCount={allSortedLists.length}
         tasksCount={(allTasks ?? []).length}
         onClose={() => setBackupModalOpen(false)}
+      />
+
+      {/* Modal Conta & Sincronização em Nuvem (Supabase) */}
+      <AccountModal
+        open={accountModalOpen}
+        cloud={cloud}
+        onClose={() => setAccountModalOpen(false)}
+        onToast={showToast}
       />
     </div>
   );

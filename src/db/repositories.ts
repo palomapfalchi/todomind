@@ -41,8 +41,47 @@ const VALID_ICONS: ReadonlySet<string> = new Set([
 const VALID_PRIORITIES: ReadonlySet<string> = new Set(['baixa', 'media', 'alta']);
 const VALID_ENERGIES: ReadonlySet<string> = new Set(['baixa', 'media', 'alta']);
 const VALID_MINUTES: ReadonlySet<number> = new Set([2, 5, 15, 30, 60]);
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 let ensureInboxPromise: Promise<TaskList> | null = null;
+
+// Notificação leve para disparar sincronização em nuvem após escritas locais
+type LocalChangeListener = () => void;
+const localChangeListeners = new Set<LocalChangeListener>();
+
+export function subscribeLocalChanges(listener: LocalChangeListener): () => void {
+  localChangeListeners.add(listener);
+  return () => {
+    localChangeListeners.delete(listener);
+  };
+}
+
+export function notifyLocalChange(): void {
+  for (const listener of localChangeListeners) {
+    try {
+      listener();
+    } catch {
+      // ignora erro isolado de listener
+    }
+  }
+}
+
+export function generateUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const tpl = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx';
+  return tpl.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+export function isValidUuid(value: unknown): value is string {
+  return typeof value === 'string' && UUID_REGEX.test(value);
+}
 
 export function getLocalDateString(offsetDays = 0): string {
   const date = new Date();
@@ -54,10 +93,7 @@ export function getLocalDateString(offsetDays = 0): string {
 }
 
 export function createSubtaskId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  return `st_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  return generateUuid();
 }
 
 // --- LISTAS / CAIXAS ---
@@ -65,13 +101,21 @@ export function createSubtaskId(): string {
 export function ensureInboxList(): Promise<TaskList> {
   if (ensureInboxPromise) return ensureInboxPromise;
 
-  ensureInboxPromise = (async () => {
-    const existingLists = await db.lists.toArray();
+  const promise: Promise<TaskList> = (async (): Promise<TaskList> => {
+    const existingLists = (await db.lists.toArray()).filter((l) => !l.deletedAt);
     const existingInbox = existingLists.find((l) => l.isInbox);
-    if (existingInbox) return existingInbox;
+    if (existingInbox) {
+      if (!isValidUuid(existingInbox.uuid) && existingInbox.id != null) {
+        const uuid = generateUuid();
+        await db.lists.update(existingInbox.id, { uuid, syncStatus: 'pending' });
+        return { ...existingInbox, uuid, syncStatus: 'pending' as const };
+      }
+      return existingInbox;
+    }
 
     const now = Date.now();
     const newInbox: Omit<TaskList, 'id'> = {
+      uuid: generateUuid(),
       name: 'Despejo',
       color: 'violet',
       icon: 'inbox',
@@ -83,14 +127,19 @@ export function ensureInboxList(): Promise<TaskList> {
       archivedAt: null,
       createdAt: now,
       updatedAt: now,
+      syncStatus: 'pending',
+      deletedAt: null,
+      lastSyncedAt: null,
     };
     const id = await db.lists.add(newInbox);
+    notifyLocalChange();
     return { ...newInbox, id };
   })().finally(() => {
     ensureInboxPromise = null;
   });
 
-  return ensureInboxPromise;
+  ensureInboxPromise = promise;
+  return promise;
 }
 
 export async function createList(data: {
@@ -101,9 +150,10 @@ export async function createList(data: {
   isReusable?: boolean;
 }): Promise<number> {
   const now = Date.now();
-  const existing = await db.lists.toArray();
+  const existing = (await db.lists.toArray()).filter((l) => !l.deletedAt);
   const maxOrder = existing.reduce((max, item) => Math.max(max, item.order ?? 0), 0);
-  return db.lists.add({
+  const id = await db.lists.add({
+    uuid: generateUuid(),
     name: data.name.trim(),
     color: data.color ?? 'blue',
     icon: data.icon ?? 'list',
@@ -115,7 +165,12 @@ export async function createList(data: {
     archivedAt: null,
     createdAt: now,
     updatedAt: now,
+    syncStatus: 'pending',
+    deletedAt: null,
+    lastSyncedAt: null,
   });
+  notifyLocalChange();
+  return id;
 }
 
 export async function updateList(
@@ -133,6 +188,7 @@ export async function updateList(
     color: data.color,
     icon: data.icon,
     updatedAt: Date.now(),
+    syncStatus: 'pending',
   };
   if (typeof data.pinned === 'boolean') {
     patch.pinned = data.pinned;
@@ -141,6 +197,7 @@ export async function updateList(
     patch.isReusable = data.isReusable;
   }
   await db.lists.update(id, patch);
+  notifyLocalChange();
 }
 
 export async function toggleListPinned(
@@ -150,7 +207,9 @@ export async function toggleListPinned(
   await db.lists.update(id, {
     pinned,
     updatedAt: Date.now(),
+    syncStatus: 'pending',
   });
+  notifyLocalChange();
 }
 
 export async function archiveList(id: number): Promise<void> {
@@ -163,14 +222,18 @@ export async function archiveList(id: number): Promise<void> {
     archivedAt: now,
     pinned: false,
     updatedAt: now,
+    syncStatus: 'pending',
   });
+  notifyLocalChange();
 }
 
 export async function unarchiveList(id: number): Promise<void> {
   await db.lists.update(id, {
     archivedAt: null,
     updatedAt: Date.now(),
+    syncStatus: 'pending',
   });
+  notifyLocalChange();
 }
 
 export async function setListSortMode(
@@ -180,7 +243,9 @@ export async function setListSortMode(
   await db.lists.update(id, {
     sortMode,
     updatedAt: Date.now(),
+    syncStatus: 'pending',
   });
+  notifyLocalChange();
 }
 
 export async function resetListChecklist(listId: number): Promise<number> {
@@ -188,7 +253,9 @@ export async function resetListChecklist(listId: number): Promise<number> {
   let resetCount = 0;
 
   await db.transaction('rw', db.tasks, async () => {
-    const tasks = await db.tasks.where('listId').equals(listId).toArray();
+    const tasks = (
+      await db.tasks.where('listId').equals(listId).toArray()
+    ).filter((t) => !t.deletedAt);
     for (const task of tasks) {
       if (task.id == null) continue;
       const hasCompletedSubtask = (task.subtasks ?? []).some((s) => s.completed);
@@ -200,12 +267,16 @@ export async function resetListChecklist(listId: number): Promise<number> {
             completed: false,
           })),
           updatedAt: now,
+          syncStatus: 'pending',
         });
         resetCount += 1;
       }
     }
   });
 
+  if (resetCount > 0) {
+    notifyLocalChange();
+  }
   return resetCount;
 }
 
@@ -213,8 +284,11 @@ export async function reorderList(
   listId: number,
   direction: 'up' | 'down'
 ): Promise<void> {
+  let changed = false;
   await db.transaction('rw', db.lists, async () => {
-    const allLists = sortLists(await db.lists.toArray());
+    const allLists = sortLists(
+      (await db.lists.toArray()).filter((l) => !l.deletedAt && !l.archivedAt)
+    );
     const target = allLists.find((l) => l.id === listId);
     if (!target || target.isInbox) return;
 
@@ -234,11 +308,18 @@ export async function reorderList(
     await Promise.all(
       reordered.map((item, idx) =>
         item.id != null
-          ? db.lists.update(item.id, { order: idx + 1, updatedAt: now })
+          ? db.lists.update(item.id, {
+              order: idx + 1,
+              updatedAt: now,
+              syncStatus: 'pending',
+            })
           : Promise.resolve(0)
       )
     );
+    changed = true;
   });
+
+  if (changed) notifyLocalChange();
 }
 
 export async function reorderListToTarget(
@@ -249,7 +330,9 @@ export async function reorderListToTarget(
   let changed = false;
 
   await db.transaction('rw', db.lists, async () => {
-    const allLists = sortLists(await db.lists.toArray());
+    const allLists = sortLists(
+      (await db.lists.toArray()).filter((l) => !l.deletedAt && !l.archivedAt)
+    );
     const dragged = allLists.find((l) => l.id === draggedListId);
     const target = allLists.find((l) => l.id === targetListId);
     if (!dragged || !target || dragged.isInbox || target.isInbox) return;
@@ -275,6 +358,7 @@ export async function reorderListToTarget(
               pinned: item.id === draggedListId ? targetPinned : item.pinned,
               order: idx + 1,
               updatedAt: now,
+              syncStatus: 'pending',
             })
           : Promise.resolve(0)
       )
@@ -282,6 +366,7 @@ export async function reorderListToTarget(
     changed = true;
   });
 
+  if (changed) notifyLocalChange();
   return changed;
 }
 
@@ -290,19 +375,20 @@ export async function moveTaskToList(
   targetListId: number
 ): Promise<boolean> {
   const task = await db.tasks.get(taskId);
-  if (!task || task.listId === targetListId) return false;
+  if (!task || task.deletedAt || task.listId === targetListId) return false;
 
-  const targetTasks = await db.tasks
-    .where('listId')
-    .equals(targetListId)
-    .toArray();
+  const targetTasks = (
+    await db.tasks.where('listId').equals(targetListId).toArray()
+  ).filter((t) => !t.deletedAt);
   const maxOrder = targetTasks.reduce((max, t) => Math.max(max, t.order ?? 0), 0);
 
   await db.tasks.update(taskId, {
     listId: targetListId,
     order: maxOrder + 1,
     updatedAt: Date.now(),
+    syncStatus: 'pending',
   });
+  notifyLocalChange();
   return true;
 }
 
@@ -317,7 +403,9 @@ export async function reorderTaskToTarget(
   await db.transaction('rw', db.lists, db.tasks, async () => {
     const list = await db.lists.get(listId);
     const currentMode: ListSortMode = list?.sortMode ?? 'auto';
-    const rawTasks = await db.tasks.where('listId').equals(listId).toArray();
+    const rawTasks = (
+      await db.tasks.where('listId').equals(listId).toArray()
+    ).filter((t) => !t.deletedAt);
     const sortedPending = sortTasks(rawTasks, currentMode).filter(
       (t) => !t.completed
     );
@@ -331,17 +419,26 @@ export async function reorderTaskToTarget(
     reordered.splice(toIdx, 0, moved);
 
     const now = Date.now();
-    await db.lists.update(listId, { sortMode: 'manual', updatedAt: now });
+    await db.lists.update(listId, {
+      sortMode: 'manual',
+      updatedAt: now,
+      syncStatus: 'pending',
+    });
     await Promise.all(
       reordered.map((task, idx) =>
         task.id != null
-          ? db.tasks.update(task.id, { order: idx + 1, updatedAt: now })
+          ? db.tasks.update(task.id, {
+              order: idx + 1,
+              updatedAt: now,
+              syncStatus: 'pending',
+            })
           : Promise.resolve(0)
       )
     );
     changed = true;
   });
 
+  if (changed) notifyLocalChange();
   return changed;
 }
 
@@ -351,10 +448,28 @@ export async function deleteListCascade(listId: number): Promise<void> {
     throw new Error('A caixa Despejo não pode ser excluída.');
   }
 
+  const now = Date.now();
   await db.transaction('rw', db.lists, db.tasks, async () => {
-    await db.tasks.where('listId').equals(listId).delete();
-    await db.lists.delete(listId);
+    const tasks = await db.tasks.where('listId').equals(listId).toArray();
+    await Promise.all(
+      tasks.map((t) =>
+        t.id != null && !t.deletedAt
+          ? db.tasks.update(t.id, {
+              deletedAt: now,
+              updatedAt: now,
+              syncStatus: 'pending',
+            })
+          : Promise.resolve(0)
+      )
+    );
+    await db.lists.update(listId, {
+      deletedAt: now,
+      updatedAt: now,
+      syncStatus: 'pending',
+    });
   });
+
+  notifyLocalChange();
 }
 
 export function sortLists(lists: TaskList[]): TaskList[] {
@@ -392,10 +507,13 @@ export async function createTask(data: {
   energy?: EnergyLevel | null;
 }): Promise<number> {
   const now = Date.now();
-  const listTasks = await db.tasks.where('listId').equals(data.listId).toArray();
+  const listTasks = (
+    await db.tasks.where('listId').equals(data.listId).toArray()
+  ).filter((t) => !t.deletedAt);
   const maxOrder = listTasks.reduce((max, t) => Math.max(max, t.order ?? 0), 0);
 
-  return db.tasks.add({
+  const id = await db.tasks.add({
+    uuid: generateUuid(),
     listId: data.listId,
     title: data.title.trim(),
     description: (data.description ?? '').trim(),
@@ -404,12 +522,19 @@ export async function createTask(data: {
     dueTime: data.dueDate ? data.dueTime || null : null,
     completed: false,
     order: maxOrder + 1,
-    subtasks: (data.subtasks ?? []).filter((s) => s.title.trim().length > 0),
+    subtasks: (data.subtasks ?? [])
+      .map((s) => ({ ...s, title: s.title.trim() }))
+      .filter((s) => s.title.length > 0),
     estimatedMinutes: data.estimatedMinutes ?? null,
     energy: data.energy ?? null,
     createdAt: now,
     updatedAt: now,
+    syncStatus: 'pending',
+    deletedAt: null,
+    lastSyncedAt: null,
   });
+  notifyLocalChange();
+  return id;
 }
 
 export async function createTasksBatch(
@@ -422,10 +547,13 @@ export async function createTasksBatch(
   if (lines.length === 0) return 0;
 
   const now = Date.now();
-  const listTasks = await db.tasks.where('listId').equals(listId).toArray();
+  const listTasks = (
+    await db.tasks.where('listId').equals(listId).toArray()
+  ).filter((t) => !t.deletedAt);
   const maxOrder = listTasks.reduce((max, t) => Math.max(max, t.order ?? 0), 0);
 
   const records: Omit<Task, 'id'>[] = lines.map((title, idx) => ({
+    uuid: generateUuid(),
     listId,
     title,
     description: '',
@@ -439,9 +567,13 @@ export async function createTasksBatch(
     energy: null,
     createdAt: now + idx,
     updatedAt: now + idx,
+    syncStatus: 'pending',
+    deletedAt: null,
+    lastSyncedAt: null,
   }));
 
   await db.tasks.bulkAdd(records);
+  notifyLocalChange();
   return records.length;
 }
 
@@ -465,6 +597,7 @@ export async function updateTask(
     dueDate: data.dueDate || null,
     dueTime: data.dueDate ? data.dueTime || null : null,
     updatedAt: Date.now(),
+    syncStatus: 'pending',
   };
   if (typeof data.description === 'string') {
     patch.description = data.description.trim();
@@ -484,6 +617,7 @@ export async function updateTask(
     patch.energy = data.energy;
   }
   await db.tasks.update(id, patch);
+  notifyLocalChange();
 }
 
 export async function toggleTaskCompleted(
@@ -493,7 +627,9 @@ export async function toggleTaskCompleted(
   await db.tasks.update(id, {
     completed,
     updatedAt: Date.now(),
+    syncStatus: 'pending',
   });
+  notifyLocalChange();
 }
 
 export async function toggleSubtaskCompleted(
@@ -502,14 +638,61 @@ export async function toggleSubtaskCompleted(
   completed: boolean
 ): Promise<void> {
   const task = await db.tasks.get(taskId);
-  if (!task) return;
+  if (!task || task.deletedAt) return;
   const subtasks = (task.subtasks ?? []).map((s) =>
     s.id === subtaskId ? { ...s, completed } : s
   );
   await db.tasks.update(taskId, {
     subtasks,
     updatedAt: Date.now(),
+    syncStatus: 'pending',
   });
+  notifyLocalChange();
+}
+
+export async function updateSubtaskTitle(
+  taskId: number,
+  subtaskId: string,
+  newTitle: string
+): Promise<boolean> {
+  const trimmed = newTitle.trim();
+  if (!trimmed) return false;
+  const task = await db.tasks.get(taskId);
+  if (!task || task.deletedAt) return false;
+
+  let changed = false;
+  const subtasks = (task.subtasks ?? []).map((s) => {
+    if (s.id === subtaskId && s.title !== trimmed) {
+      changed = true;
+      return { ...s, title: trimmed };
+    }
+    return s;
+  });
+
+  if (!changed) return false;
+
+  await db.tasks.update(taskId, {
+    subtasks,
+    updatedAt: Date.now(),
+    syncStatus: 'pending',
+  });
+  notifyLocalChange();
+  return true;
+}
+
+export async function deleteSubtask(
+  taskId: number,
+  subtaskId: string
+): Promise<void> {
+  const task = await db.tasks.get(taskId);
+  if (!task || task.deletedAt) return;
+  const subtasks = (task.subtasks ?? []).filter((s) => s.id !== subtaskId);
+  await db.tasks.update(taskId, {
+    subtasks,
+    updatedAt: Date.now(),
+    syncStatus: 'pending',
+  });
+  notifyLocalChange();
 }
 
 export async function rescheduleOverdueTasks(
@@ -523,10 +706,11 @@ export async function rescheduleOverdueTasks(
   let updated = 0;
 
   await db.transaction('rw', db.tasks, async () => {
-    const candidates =
+    const candidates = (
       listId != null
         ? await db.tasks.where('listId').equals(listId).toArray()
-        : await db.tasks.toArray();
+        : await db.tasks.toArray()
+    ).filter((t) => !t.deletedAt);
 
     for (const task of candidates) {
       if (
@@ -538,17 +722,25 @@ export async function rescheduleOverdueTasks(
         await db.tasks.update(task.id, {
           dueDate: targetDateStr,
           updatedAt: now,
+          syncStatus: 'pending',
         });
         updated += 1;
       }
     }
   });
 
+  if (updated > 0) notifyLocalChange();
   return updated;
 }
 
 export async function deleteTask(id: number): Promise<void> {
-  await db.tasks.delete(id);
+  const now = Date.now();
+  await db.tasks.update(id, {
+    deletedAt: now,
+    updatedAt: now,
+    syncStatus: 'pending',
+  });
+  notifyLocalChange();
 }
 
 export async function reorderTask(
@@ -556,10 +748,13 @@ export async function reorderTask(
   taskId: number,
   direction: 'up' | 'down'
 ): Promise<void> {
+  let changed = false;
   await db.transaction('rw', db.lists, db.tasks, async () => {
     const list = await db.lists.get(listId);
     const currentMode: ListSortMode = list?.sortMode ?? 'auto';
-    const rawTasks = await db.tasks.where('listId').equals(listId).toArray();
+    const rawTasks = (
+      await db.tasks.where('listId').equals(listId).toArray()
+    ).filter((t) => !t.deletedAt);
     const sortedPending = sortTasks(rawTasks, currentMode).filter(
       (t) => !t.completed
     );
@@ -575,15 +770,26 @@ export async function reorderTask(
     reordered.splice(swapIndex, 0, moved);
 
     const now = Date.now();
-    await db.lists.update(listId, { sortMode: 'manual', updatedAt: now });
+    await db.lists.update(listId, {
+      sortMode: 'manual',
+      updatedAt: now,
+      syncStatus: 'pending',
+    });
     await Promise.all(
       reordered.map((task, idx) =>
         task.id != null
-          ? db.tasks.update(task.id, { order: idx + 1, updatedAt: now })
+          ? db.tasks.update(task.id, {
+              order: idx + 1,
+              updatedAt: now,
+              syncStatus: 'pending',
+            })
           : Promise.resolve(0)
       )
     );
+    changed = true;
   });
+
+  if (changed) notifyLocalChange();
 }
 
 export function sortTasks(
@@ -629,14 +835,22 @@ export function sortTasks(
 // --- BACKUP JSON ---
 
 export async function exportBackupData(): Promise<ToDoMindBackupPayload> {
-  const [lists, tasks] = await Promise.all([
+  const [rawLists, rawTasks] = await Promise.all([
     db.lists.toArray(),
     db.tasks.toArray(),
   ]);
 
+  const lists = rawLists.filter((l) => !l.deletedAt);
+  const activeListIds = new Set(
+    lists.map((l) => l.id).filter((id): id is number => id != null)
+  );
+  const tasks = rawTasks.filter(
+    (t) => !t.deletedAt && activeListIds.has(t.listId)
+  );
+
   return {
     app: 'ToDoMind',
-    schemaVersion: 4,
+    schemaVersion: 5,
     exportedAt: new Date().toISOString(),
     lists,
     tasks,
@@ -671,11 +885,33 @@ export async function importBackupData(
 
   await db.transaction('rw', db.lists, db.tasks, async () => {
     if (mode === 'replace') {
-      await db.tasks.clear();
-      await db.lists.clear();
+      const existingTasks = await db.tasks.toArray();
+      const existingLists = await db.lists.toArray();
+      await Promise.all(
+        existingTasks.map((t) =>
+          t.id != null && !t.deletedAt
+            ? db.tasks.update(t.id, {
+                deletedAt: now,
+                updatedAt: now,
+                syncStatus: 'pending',
+              })
+            : Promise.resolve(0)
+        )
+      );
+      await Promise.all(
+        existingLists.map((l) =>
+          l.id != null && !l.deletedAt
+            ? db.lists.update(l.id, {
+                deletedAt: now,
+                updatedAt: now,
+                syncStatus: 'pending',
+              })
+            : Promise.resolve(0)
+        )
+      );
     }
 
-    const existingLists = await db.lists.toArray();
+    const existingLists = (await db.lists.toArray()).filter((l) => !l.deletedAt);
     const existingInbox = existingLists.find((l) => l.isInbox);
     const idMap = new Map<number, number>();
     let nextOrder =
@@ -708,6 +944,7 @@ export async function importBackupData(
         rawList.sortMode === 'manual' ? 'manual' : 'auto';
 
       const newId = await db.lists.add({
+        uuid: generateUuid(),
         name: rawList.name.trim(),
         color,
         icon,
@@ -719,7 +956,10 @@ export async function importBackupData(
         archivedAt:
           typeof rawList.archivedAt === 'number' ? rawList.archivedAt : null,
         createdAt: typeof rawList.createdAt === 'number' ? rawList.createdAt : now,
-        updatedAt: typeof rawList.updatedAt === 'number' ? rawList.updatedAt : now,
+        updatedAt: now,
+        syncStatus: 'pending',
+        deletedAt: null,
+        lastSyncedAt: null,
       });
 
       if (typeof oldId === 'number') {
@@ -730,12 +970,13 @@ export async function importBackupData(
 
     let fallbackInboxId = existingInbox?.id;
     if (fallbackInboxId === undefined) {
-      const currentLists = await db.lists.toArray();
+      const currentLists = (await db.lists.toArray()).filter((l) => !l.deletedAt);
       const foundInbox = currentLists.find((l) => l.isInbox);
       if (foundInbox?.id !== undefined) {
         fallbackInboxId = foundInbox.id;
       } else {
         fallbackInboxId = await db.lists.add({
+          uuid: generateUuid(),
           name: 'Despejo',
           color: 'violet',
           icon: 'inbox',
@@ -747,6 +988,9 @@ export async function importBackupData(
           archivedAt: null,
           createdAt: now,
           updatedAt: now,
+          syncStatus: 'pending',
+          deletedAt: null,
+          lastSyncedAt: null,
         });
       }
     }
@@ -806,6 +1050,7 @@ export async function importBackupData(
         : [];
 
       await db.tasks.add({
+        uuid: generateUuid(),
         listId: mappedListId,
         title: rawTask.title.trim(),
         description:
@@ -821,11 +1066,15 @@ export async function importBackupData(
         estimatedMinutes,
         energy,
         createdAt: typeof rawTask.createdAt === 'number' ? rawTask.createdAt : now,
-        updatedAt: typeof rawTask.updatedAt === 'number' ? rawTask.updatedAt : now,
+        updatedAt: now,
+        syncStatus: 'pending',
+        deletedAt: null,
+        lastSyncedAt: null,
       });
       tasksImported += 1;
     }
   });
 
+  notifyLocalChange();
   return { listsImported, tasksImported };
 }
