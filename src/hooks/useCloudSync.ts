@@ -36,7 +36,6 @@ export interface CloudSyncController {
     password: string
   ) => Promise<{ needsEmailConfirmation: boolean }>;
   sendMagicLink: (email: string) => Promise<void>;
-  signInWithGoogle: () => Promise<void>;
   signOut: () => Promise<void>;
   syncNow: (forceFullPull?: boolean) => Promise<boolean>;
   configureSupabase: (url: string, anonKey: string) => void;
@@ -294,18 +293,6 @@ export function useCloudSync(
     if (error) throw new Error(error.message);
   }, []);
 
-  const signInWithGoogle = useCallback(async () => {
-    const supabase = getSupabaseClient();
-    if (!supabase) throw new Error('Supabase não configurado.');
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: getAuthRedirectUrl(),
-      },
-    });
-    if (error) throw new Error(error.message);
-  }, []);
-
   const signOut = useCallback(async () => {
     const supabase = getSupabaseClient();
     const activeUserId = sessionRef.current?.user.id;
@@ -368,7 +355,6 @@ export function useCloudSync(
     signInWithPassword,
     signUpWithPassword,
     sendMagicLink,
-    signInWithGoogle,
     signOut,
     syncNow,
     configureSupabase,

@@ -58,7 +58,7 @@ Plano de evolução do **ToDoMind** com foco em organização visual em caixas, 
 
 ## v3.0 — Login por E-mail, Nuvem Offline-First & Edição de Micropassos (Concluída)
 - [x] Migration Dexie `v5` (`uuid`, `syncStatus`, `deletedAt` para soft-delete, `lastSyncedAt`)
-- [x] Autenticação com **e-mail + senha**, **Magic Link** e **login com Google** via **Supabase** integrado ao Menu `☰` (com schema SQL + RLS pronto em `supabase/schema.sql`)
+- [x] Autenticação com **e-mail + senha** e **Magic Link** via **Supabase** integrado ao Menu `☰` (com schema SQL + RLS pronto em `supabase/schema.sql`)
 - [x] Migração automática dos dados locais do dispositivo ao entrar/criar conta + reconciliação da caixa *Despejo* entre dispositivos
 - [x] Sincronização em segundo plano entre celular e computador mantendo a interface 100% instantânea offline
 - [x] **Edição de micropassos:** editar o texto dos micropassos diretamente no formulário da ação e inline no card da tarefa
@@ -74,6 +74,7 @@ Plano de evolução do **ToDoMind** com foco em organização visual em caixas, 
 ---
 
 ## v4.5+ — Expansão & Comando de Voz
+- [ ] **Login com Google (OAuth provider):** opção de entrar com conta Google no Supabase além de e-mail + senha e Magic Link
 - [ ] **Captura por voz (Web Speech API):** ditar ideias direto para a caixa *Despejo* ou para uma caixa específica
 - [ ] Compartilhamento de caixas específicas com outras pessoas (ex.: caixa *Mercado* compartilhada com família)
 - [ ] Assistente opcional para quebrar uma tarefa complexa em 3 a 5 micropassos automaticamente
