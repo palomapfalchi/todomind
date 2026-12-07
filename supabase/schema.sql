@@ -54,6 +54,13 @@ create index if not exists idx_tasks_user_updated
 create index if not exists idx_tasks_user_list
   on public.tasks (user_id, list_uuid);
 
+-- Permissões de tabela (necessário para o role authenticated acessar via API)
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on table public.task_lists to authenticated;
+grant select, insert, update, delete on table public.tasks to authenticated;
+revoke all on table public.task_lists from anon;
+revoke all on table public.tasks from anon;
+
 -- Habilita Row Level Security (cada usuário acessa apenas seus próprios dados)
 alter table public.task_lists enable row level security;
 alter table public.tasks enable row level security;
@@ -62,6 +69,7 @@ drop policy if exists "task_lists_own_rows" on public.task_lists;
 create policy "task_lists_own_rows"
   on public.task_lists
   for all
+  to authenticated
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
 
@@ -69,5 +77,6 @@ drop policy if exists "tasks_own_rows" on public.tasks;
 create policy "tasks_own_rows"
   on public.tasks
   for all
+  to authenticated
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
