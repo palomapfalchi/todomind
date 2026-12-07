@@ -128,13 +128,16 @@ export function useCloudSync(
         }
         return true;
       } catch (err) {
+        console.error('[ToDoMind Sync]', err);
         const message =
           err instanceof Error
             ? err.message
             : 'Não foi possível sincronizar agora.';
         setLastError(message);
         if (!options?.silent) {
-          onNotifyRef.current?.('Erro ao sincronizar — seus dados locais estão seguros');
+          onNotifyRef.current?.(
+            message.length > 95 ? `${message.slice(0, 92)}...` : message
+          );
         }
         return false;
       } finally {

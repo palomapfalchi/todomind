@@ -247,25 +247,37 @@ function mapRemoteTaskToLocal(
   };
 }
 
+function toSafeInt(value: unknown, fallback = 0): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.trunc(n) : fallback;
+}
+
+function toNullableInt(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.trunc(n) : null;
+}
+
 function mapLocalListToRemote(
   list: TaskList,
   userId: string
 ): RemoteTaskListRow {
+  const now = Date.now();
   return {
     user_id: userId,
     uuid: list.uuid!,
-    name: list.name,
+    name: typeof list.name === 'string' && list.name.trim() ? list.name : 'Sem nome',
     color: list.color ?? 'blue',
     icon: list.icon ?? (list.isInbox ? 'inbox' : 'list'),
     pinned: Boolean(list.pinned),
-    sort_order: list.order ?? 0,
+    sort_order: toSafeInt(list.order, 0),
     is_inbox: Boolean(list.isInbox),
-    sort_mode: list.sortMode ?? 'auto',
+    sort_mode: list.sortMode === 'manual' ? 'manual' : 'auto',
     is_reusable: Boolean(list.isReusable),
-    archived_at: list.archivedAt ?? null,
-    created_at: list.createdAt,
-    updated_at: list.updatedAt,
-    deleted_at: list.deletedAt ?? null,
+    archived_at: toNullableInt(list.archivedAt),
+    created_at: toSafeInt(list.createdAt, now),
+    updated_at: toSafeInt(list.updatedAt, now),
+    deleted_at: toNullableInt(list.deletedAt),
   };
 }
 
@@ -274,24 +286,39 @@ function mapLocalTaskToRemote(
   listUuid: string,
   userId: string
 ): RemoteTaskRow {
+  const now = Date.now();
   return {
     user_id: userId,
     uuid: task.uuid!,
     list_uuid: listUuid,
-    title: task.title,
-    description: task.description ?? '',
+    title: typeof task.title === 'string' ? task.title : '',
+    description: typeof task.description === 'string' ? task.description : '',
     priority: task.priority ?? 'media',
     due_date: task.dueDate ?? null,
     due_time: task.dueDate ? task.dueTime ?? null : null,
     completed: Boolean(task.completed),
-    sort_order: task.order ?? 0,
-    subtasks: task.subtasks ?? [],
-    estimated_minutes: task.estimatedMinutes ?? null,
+    sort_order: toSafeInt(task.order, 0),
+    subtasks: Array.isArray(task.subtasks) ? task.subtasks : [],
+    estimated_minutes: toNullableInt(task.estimatedMinutes),
     energy: task.energy ?? null,
-    created_at: task.createdAt,
-    updated_at: task.updatedAt,
-    deleted_at: task.deletedAt ?? null,
+    created_at: toSafeInt(task.createdAt, now),
+    updated_at: toSafeInt(task.updatedAt, now),
+    deleted_at: toNullableInt(task.deletedAt),
   };
+}
+
+function dedupeByUuid<T extends { uuid?: string; updatedAt: number }>(
+  items: T[]
+): T[] {
+  const map = new Map<string, T>();
+  for (const item of items) {
+    if (!item.uuid) continue;
+    const prev = map.get(item.uuid);
+    if (!prev || item.updatedAt >= prev.updatedAt) {
+      map.set(item.uuid, item);
+    }
+  }
+  return Array.from(map.values());
 }
 
 export async function runCloudSync(
@@ -476,7 +503,11 @@ export async function runCloudSync(
 
   // 3) PUSH — Envia alterações locais pendentes (e migra todos os dados locais na 1ª sincronização)
   const isFirstFullSync = prevCursor === 0;
-  const currentLists = await db.lists.toArray();
+  const [currentLists, currentTasks] = await Promise.all([
+    db.lists.toArray(),
+    db.tasks.toArray(),
+  ]);
+
   const listIdToUuid = new Map<number, string>();
   for (const l of currentLists) {
     if (l.id != null && l.uuid) {
@@ -484,14 +515,41 @@ export async function runCloudSync(
     }
   }
 
-  const listsToPush = currentLists.filter((l) => {
-    if (!l.uuid) return false;
-    if (l.syncStatus !== 'synced') return true;
-    if (isFirstFullSync && !l.deletedAt && !remoteListUuids.has(l.uuid)) {
-      return true;
-    }
-    return false;
-  });
+  const tasksToPush = dedupeByUuid(
+    currentTasks.filter((t) => {
+      if (!t.uuid) return false;
+      const parentUuid = listIdToUuid.get(t.listId);
+      if (!parentUuid) return false;
+      if (t.syncStatus !== 'synced') return true;
+      if (isFirstFullSync && !t.deletedAt && !remoteTaskUuids.has(t.uuid)) {
+        return true;
+      }
+      return false;
+    })
+  );
+
+  // Garante que as listas pai de todas as tarefas a enviar também existam na nuvem (evita erro de FK)
+  const requiredParentListIds = new Set<number>(
+    tasksToPush.map((t) => t.listId)
+  );
+
+  const listsToPush = dedupeByUuid(
+    currentLists.filter((l) => {
+      if (!l.uuid) return false;
+      if (l.syncStatus !== 'synced') return true;
+      if (isFirstFullSync && !l.deletedAt && !remoteListUuids.has(l.uuid)) {
+        return true;
+      }
+      if (
+        l.id != null &&
+        requiredParentListIds.has(l.id) &&
+        (!isFirstFullSync || !remoteListUuids.has(l.uuid))
+      ) {
+        return true;
+      }
+      return false;
+    })
+  );
 
   let pushedLists = 0;
   if (listsToPush.length > 0) {
@@ -520,21 +578,8 @@ export async function runCloudSync(
     pushedLists = listsToPush.length;
   }
 
-  const currentTasks = await db.tasks.toArray();
-  const tasksToPush = currentTasks.filter((t) => {
-    if (!t.uuid) return false;
-    const parentUuid = listIdToUuid.get(t.listId);
-    if (!parentUuid) return false;
-    if (t.syncStatus !== 'synced') return true;
-    if (isFirstFullSync && !t.deletedAt && !remoteTaskUuids.has(t.uuid)) {
-      return true;
-    }
-    return false;
-  });
-
   let pushedTasks = 0;
   if (tasksToPush.length > 0) {
-    // Garante que as listas pai de todas as tarefas a enviar também existam na nuvem
     const payload = tasksToPush
       .map((t) => {
         const listUuid = listIdToUuid.get(t.listId);

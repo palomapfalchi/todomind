@@ -42,7 +42,7 @@ const VALID_PRIORITIES: ReadonlySet<string> = new Set(['baixa', 'media', 'alta']
 const VALID_ENERGIES: ReadonlySet<string> = new Set(['baixa', 'media', 'alta']);
 const VALID_MINUTES: ReadonlySet<number> = new Set([2, 5, 15, 30, 60]);
 const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 let ensureInboxPromise: Promise<TaskList> | null = null;
 
