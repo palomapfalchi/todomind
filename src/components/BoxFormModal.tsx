@@ -14,6 +14,7 @@ interface BoxFormModalProps {
     icon: BoxIconId;
     pinned: boolean;
     isReusable: boolean;
+    calendarAutoSync: boolean;
   }) => Promise<void>;
   onRequestDelete?: (list: TaskList) => void;
 }
@@ -30,6 +31,7 @@ export function BoxFormModal({
   const [icon, setIcon] = useState<BoxIconId>('list');
   const [pinned, setPinned] = useState(false);
   const [isReusable, setIsReusable] = useState(false);
+  const [calendarAutoSync, setCalendarAutoSync] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -38,6 +40,7 @@ export function BoxFormModal({
       setIcon(initialList?.icon ?? 'list');
       setPinned(initialList?.pinned ?? false);
       setIsReusable(initialList?.isReusable ?? false);
+      setCalendarAutoSync(initialList?.calendarAutoSync ?? false);
     }
   }, [open, initialList]);
 
@@ -50,6 +53,7 @@ export function BoxFormModal({
       icon,
       pinned: initialList?.isInbox ? true : pinned,
       isReusable: initialList?.isInbox ? false : isReusable,
+      calendarAutoSync: initialList?.isInbox ? false : calendarAutoSync,
     });
     onClose();
   };
@@ -133,6 +137,18 @@ export function BoxFormModal({
               <span>
                 Caixa reutilizável (habilita botão &ldquo;Resetar checklist&rdquo;
                 para mercado ou rotinas)
+              </span>
+            </label>
+
+            <label className="checkbox-inline">
+              <input
+                type="checkbox"
+                checked={calendarAutoSync}
+                onChange={(e) => setCalendarAutoSync(e.target.checked)}
+              />
+              <span>
+                Incluir novas ações no Google Agenda por padrão (ideal para
+                Compromissos)
               </span>
             </label>
           </div>

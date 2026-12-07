@@ -6,13 +6,15 @@ Veja o plano completo das próximas versões em [ROADMAP.md](./ROADMAP.md).
 
 ## Stack
 - Vite + React + TypeScript
-- Dexie (`dexie` + `dexie-react-hooks`) — Schema `v5` (UUID + soft-delete + status de sync)
-- Supabase (`@supabase/supabase-js`) — Auth (E-mail/Senha e Magic Link) + Postgres com RLS
+- Dexie (`dexie` + `dexie-react-hooks`) — Schema `v6` (UUID + soft-delete + sync + Google Agenda)
+- Supabase (`@supabase/supabase-js`) — Auth (E-mail/Senha e Magic Link), Postgres com RLS e Edge Function (`google-calendar`)
 - `vite-plugin-pwa` (Workbox + App Shortcuts)
 - CSS puro com tema claro/escuro automático + alternância manual
 - Lucide React (ícones)
 
-## Funcionalidades (v3.0)
+## Funcionalidades (v4.0)
+- **Google Agenda & Agenda de Hoje:** checkbox `[ ] Incluir no Google Agenda` em cada ação (e padrão opcional por caixa, como *Compromissos*), visão **Agenda de Hoje** (Hoje e Próximos 7 dias), **Time-blocking em 1 toque** e conexão OAuth segura via Supabase Edge Function
+- **Navegação mobile por gesto de voltar:** suporte ao gesto nativo de voltar do Android (`popstate`) + gesto de deslizar da esquerda para a direita para retornar à tela anterior sem fechar o app
 - **Login & Nuvem Offline-First (Supabase):** entre com **e-mail + senha** ou **Magic Link** pelo Menu `☰`; migração automática dos dados locais ao criar conta e sincronização silenciosa em segundo plano mantendo o app 100% instantâneo offline
 - **Interface limpa com Menu Hambúrguer (`☰`) e menu `⋮` nas caixinhas:** tela inicial minimalista (apenas `☰` e `🔍` no topo), reunindo conta/nuvem, reordenação, lembretes, arquivadas, tema e backup no drawer lateral
 - **Visual em Caixas (Grid Bento uniforme):** caixas com altura fixa exibindo o nome completo e os 2 primeiros itens pendentes, cor, ícone, fixação no topo e arquivamento de caixas pausadas

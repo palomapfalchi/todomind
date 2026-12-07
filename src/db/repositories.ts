@@ -124,6 +124,7 @@ export function ensureInboxList(): Promise<TaskList> {
       isInbox: true,
       sortMode: 'auto',
       isReusable: false,
+      calendarAutoSync: false,
       archivedAt: null,
       createdAt: now,
       updatedAt: now,
@@ -148,6 +149,7 @@ export async function createList(data: {
   icon?: BoxIconId;
   pinned?: boolean;
   isReusable?: boolean;
+  calendarAutoSync?: boolean;
 }): Promise<number> {
   const now = Date.now();
   const existing = (await db.lists.toArray()).filter((l) => !l.deletedAt);
@@ -162,6 +164,7 @@ export async function createList(data: {
     isInbox: false,
     sortMode: 'auto',
     isReusable: data.isReusable ?? false,
+    calendarAutoSync: data.calendarAutoSync ?? false,
     archivedAt: null,
     createdAt: now,
     updatedAt: now,
@@ -181,6 +184,7 @@ export async function updateList(
     icon: BoxIconId;
     pinned?: boolean;
     isReusable?: boolean;
+    calendarAutoSync?: boolean;
   }
 ): Promise<void> {
   const patch: Partial<TaskList> = {
@@ -195,6 +199,9 @@ export async function updateList(
   }
   if (typeof data.isReusable === 'boolean') {
     patch.isReusable = data.isReusable;
+  }
+  if (typeof data.calendarAutoSync === 'boolean') {
+    patch.calendarAutoSync = data.calendarAutoSync;
   }
   await db.lists.update(id, patch);
   notifyLocalChange();
@@ -505,6 +512,7 @@ export async function createTask(data: {
   subtasks?: Subtask[];
   estimatedMinutes?: EstimatedMinutes | null;
   energy?: EnergyLevel | null;
+  calendarSync?: boolean;
 }): Promise<number> {
   const now = Date.now();
   const listTasks = (
@@ -527,6 +535,8 @@ export async function createTask(data: {
       .filter((s) => s.title.length > 0),
     estimatedMinutes: data.estimatedMinutes ?? null,
     energy: data.energy ?? null,
+    calendarSync: Boolean(data.calendarSync),
+    googleEventId: null,
     createdAt: now,
     updatedAt: now,
     syncStatus: 'pending',
@@ -565,6 +575,8 @@ export async function createTasksBatch(
     subtasks: [],
     estimatedMinutes: null,
     energy: null,
+    calendarSync: false,
+    googleEventId: null,
     createdAt: now + idx,
     updatedAt: now + idx,
     syncStatus: 'pending',
@@ -589,6 +601,7 @@ export async function updateTask(
     subtasks?: Subtask[];
     estimatedMinutes?: EstimatedMinutes | null;
     energy?: EnergyLevel | null;
+    calendarSync?: boolean;
   }
 ): Promise<void> {
   const patch: Partial<Task> = {
@@ -616,7 +629,43 @@ export async function updateTask(
   if (data.energy !== undefined) {
     patch.energy = data.energy;
   }
+  if (typeof data.calendarSync === 'boolean') {
+    patch.calendarSync = data.calendarSync;
+  }
   await db.tasks.update(id, patch);
+  notifyLocalChange();
+}
+
+export async function scheduleTaskTimeBlock(
+  id: number,
+  data: {
+    dueDate: string;
+    dueTime: string | null;
+    estimatedMinutes: EstimatedMinutes | null;
+    calendarSync: boolean;
+  }
+): Promise<Task | undefined> {
+  await db.tasks.update(id, {
+    dueDate: data.dueDate,
+    dueTime: data.dueTime,
+    estimatedMinutes: data.estimatedMinutes,
+    calendarSync: data.calendarSync,
+    updatedAt: Date.now(),
+    syncStatus: 'pending',
+  });
+  notifyLocalChange();
+  return db.tasks.get(id);
+}
+
+export async function setTaskGoogleEventId(
+  id: number,
+  googleEventId: string | null
+): Promise<void> {
+  await db.tasks.update(id, {
+    googleEventId,
+    updatedAt: Date.now(),
+    syncStatus: 'pending',
+  });
   notifyLocalChange();
 }
 
@@ -850,7 +899,7 @@ export async function exportBackupData(): Promise<ToDoMindBackupPayload> {
 
   return {
     app: 'ToDoMind',
-    schemaVersion: 5,
+    schemaVersion: 6,
     exportedAt: new Date().toISOString(),
     lists,
     tasks,
@@ -953,6 +1002,7 @@ export async function importBackupData(
         isInbox,
         sortMode,
         isReusable: Boolean(rawList.isReusable),
+        calendarAutoSync: Boolean(rawList.calendarAutoSync),
         archivedAt:
           typeof rawList.archivedAt === 'number' ? rawList.archivedAt : null,
         createdAt: typeof rawList.createdAt === 'number' ? rawList.createdAt : now,
@@ -1065,6 +1115,11 @@ export async function importBackupData(
         subtasks,
         estimatedMinutes,
         energy,
+        calendarSync: Boolean(rawTask.calendarSync),
+        googleEventId:
+          typeof rawTask.googleEventId === 'string' && rawTask.googleEventId
+            ? rawTask.googleEventId
+            : null,
         createdAt: typeof rawTask.createdAt === 'number' ? rawTask.createdAt : now,
         updatedAt: now,
         syncStatus: 'pending',

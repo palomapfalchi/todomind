@@ -4,7 +4,15 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react';
-import { BatteryLow, BatteryMedium, BatteryFull, Clock, Plus, X } from 'lucide-react';
+import {
+  BatteryLow,
+  BatteryMedium,
+  BatteryFull,
+  CalendarPlus,
+  Clock,
+  Plus,
+  X,
+} from 'lucide-react';
 import { createSubtaskId, getLocalDateString } from '../db/repositories';
 import {
   ESTIMATED_MINUTES_OPTIONS,
@@ -22,6 +30,7 @@ interface TaskFormModalProps {
   initialTask: Task | null;
   lists: TaskList[];
   defaultListId: number | null;
+  googleCalendarConnected: boolean;
   onClose: () => void;
   onSubmit: (data: {
     title: string;
@@ -33,6 +42,7 @@ interface TaskFormModalProps {
     subtasks: Subtask[];
     estimatedMinutes: EstimatedMinutes | null;
     energy: EnergyLevel | null;
+    calendarSync: boolean;
   }) => Promise<void>;
 }
 
@@ -51,6 +61,7 @@ export function TaskFormModal({
   initialTask,
   lists,
   defaultListId,
+  googleCalendarConnected,
   onClose,
   onSubmit,
 }: TaskFormModalProps) {
@@ -63,19 +74,28 @@ export function TaskFormModal({
   const [estimatedMinutes, setEstimatedMinutes] =
     useState<EstimatedMinutes | null>(null);
   const [energy, setEnergy] = useState<EnergyLevel | null>(null);
+  const [calendarSync, setCalendarSync] = useState(false);
   const [subtasks, setSubtasks] = useState<Subtask[]>([]);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
 
   useEffect(() => {
     if (open) {
+      const targetListId =
+        initialTask?.listId ?? defaultListId ?? lists[0]?.id ?? 0;
+      const targetList = lists.find((l) => l.id === targetListId);
       setTitle(initialTask?.title ?? '');
       setDescription(initialTask?.description ?? '');
       setPriority(initialTask?.priority ?? 'media');
       setDueDate(initialTask?.dueDate ?? '');
       setDueTime(initialTask?.dueTime ?? '');
-      setListId(initialTask?.listId ?? defaultListId ?? lists[0]?.id ?? 0);
+      setListId(targetListId);
       setEstimatedMinutes(initialTask?.estimatedMinutes ?? null);
       setEnergy(initialTask?.energy ?? null);
+      setCalendarSync(
+        initialTask
+          ? Boolean(initialTask.calendarSync)
+          : Boolean(targetList?.calendarAutoSync)
+      );
       setSubtasks(initialTask?.subtasks ? [...initialTask.subtasks] : []);
       setNewSubtaskTitle('');
     }
@@ -125,7 +145,8 @@ export function TaskFormModal({
         ]
       : cleanedSubtasks;
 
-    const normalizedDate = dueDate || (dueTime ? getLocalDateString(0) : null);
+    const normalizedDate =
+      dueDate || (dueTime || calendarSync ? getLocalDateString(0) : null);
 
     await onSubmit({
       title,
@@ -137,6 +158,7 @@ export function TaskFormModal({
       subtasks: finalSubtasks,
       estimatedMinutes,
       energy,
+      calendarSync: Boolean(calendarSync && normalizedDate),
     });
     onClose();
   };
@@ -174,7 +196,17 @@ export function TaskFormModal({
                 id="task-list"
                 className="select"
                 value={listId}
-                onChange={(e) => setListId(Number(e.target.value))}
+                onChange={(e) => {
+                  const nextId = Number(e.target.value);
+                  setListId(nextId);
+                  if (!initialTask) {
+                    const nextList = lists.find((l) => l.id === nextId);
+                    if (nextList?.calendarAutoSync) {
+                      setCalendarSync(true);
+                      if (!dueDate) setDueDate(getLocalDateString(0));
+                    }
+                  }
+                }}
               >
                 {lists.map((list) => (
                   <option key={list.id} value={list.id}>
@@ -279,6 +311,31 @@ export function TaskFormModal({
               )}
             </div>
           </div>
+        </div>
+
+        <div className="form-group">
+          <label className="calendar-sync-toggle">
+            <input
+              type="checkbox"
+              checked={calendarSync}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                setCalendarSync(checked);
+                if (checked && !dueDate) {
+                  setDueDate(getLocalDateString(0));
+                }
+              }}
+            />
+            <CalendarPlus size={16} className="calendar-sync-toggle-icon" />
+            <span className="calendar-sync-toggle-text">
+              <strong>Incluir no Google Agenda</strong>
+              <small>
+                {googleCalendarConnected
+                  ? 'Cria ou atualiza automaticamente o evento na sua agenda'
+                  : 'Marca para sincronizar com sua agenda (conecte no Menu ☰)'}
+              </small>
+            </span>
+          </label>
         </div>
 
         <div className="form-group">

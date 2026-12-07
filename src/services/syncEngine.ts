@@ -32,6 +32,7 @@ interface RemoteTaskListRow {
   is_inbox: boolean;
   sort_mode: string;
   is_reusable: boolean;
+  calendar_auto_sync?: boolean;
   archived_at: number | null;
   created_at: number;
   updated_at: number;
@@ -52,6 +53,8 @@ interface RemoteTaskRow {
   subtasks: unknown;
   estimated_minutes: number | null;
   energy: string | null;
+  calendar_sync?: boolean;
+  google_event_id?: string | null;
   created_at: number;
   updated_at: number;
   deleted_at: number | null;
@@ -199,6 +202,7 @@ function mapRemoteListToLocal(
     isInbox: Boolean(row.is_inbox),
     sortMode,
     isReusable: Boolean(row.is_reusable),
+    calendarAutoSync: Boolean(row.calendar_auto_sync),
     archivedAt: toNullableNumber(row.archived_at),
     createdAt: toSafeNumber(row.created_at, syncTime),
     updatedAt: toSafeNumber(row.updated_at, syncTime),
@@ -239,6 +243,8 @@ function mapRemoteTaskToLocal(
     subtasks: normalizeRemoteSubtasks(row.subtasks),
     estimatedMinutes: est,
     energy,
+    calendarSync: Boolean(row.calendar_sync),
+    googleEventId: row.google_event_id ?? null,
     createdAt: toSafeNumber(row.created_at, syncTime),
     updatedAt: toSafeNumber(row.updated_at, syncTime),
     deletedAt: toNullableNumber(row.deleted_at),
@@ -274,6 +280,7 @@ function mapLocalListToRemote(
     is_inbox: Boolean(list.isInbox),
     sort_mode: list.sortMode === 'manual' ? 'manual' : 'auto',
     is_reusable: Boolean(list.isReusable),
+    calendar_auto_sync: Boolean(list.calendarAutoSync),
     archived_at: toNullableInt(list.archivedAt),
     created_at: toSafeInt(list.createdAt, now),
     updated_at: toSafeInt(list.updatedAt, now),
@@ -301,6 +308,8 @@ function mapLocalTaskToRemote(
     subtasks: Array.isArray(task.subtasks) ? task.subtasks : [],
     estimated_minutes: toNullableInt(task.estimatedMinutes),
     energy: task.energy ?? null,
+    calendar_sync: Boolean(task.calendarSync),
+    google_event_id: task.googleEventId ?? null,
     created_at: toSafeInt(task.createdAt, now),
     updated_at: toSafeInt(task.updatedAt, now),
     deleted_at: toNullableInt(task.deletedAt),

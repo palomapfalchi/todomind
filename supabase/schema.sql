@@ -14,12 +14,16 @@ create table if not exists public.task_lists (
   is_inbox boolean not null default false,
   sort_mode text not null default 'auto',
   is_reusable boolean not null default false,
+  calendar_auto_sync boolean not null default false,
   archived_at bigint,
   created_at bigint not null,
   updated_at bigint not null,
   deleted_at bigint,
   primary key (user_id, uuid)
 );
+
+alter table public.task_lists
+  add column if not exists calendar_auto_sync boolean not null default false;
 
 create index if not exists idx_task_lists_user_updated
   on public.task_lists (user_id, updated_at);
@@ -38,6 +42,8 @@ create table if not exists public.tasks (
   subtasks jsonb not null default '[]'::jsonb,
   estimated_minutes integer,
   energy text,
+  calendar_sync boolean not null default false,
+  google_event_id text,
   created_at bigint not null,
   updated_at bigint not null,
   deleted_at bigint,
@@ -48,11 +54,30 @@ create table if not exists public.tasks (
     on delete cascade
 );
 
+alter table public.tasks
+  add column if not exists calendar_sync boolean not null default false;
+alter table public.tasks
+  add column if not exists google_event_id text;
+
 create index if not exists idx_tasks_user_updated
   on public.tasks (user_id, updated_at);
 
 create index if not exists idx_tasks_user_list
   on public.tasks (user_id, list_uuid);
+
+-- Conexão OAuth com Google Calendar (tokens acessados APENAS pela Edge Function via service_role)
+create table if not exists public.google_calendar_connections (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  google_email text,
+  access_token text not null,
+  refresh_token text,
+  expires_at bigint not null,
+  calendar_id text not null default 'primary',
+  updated_at bigint not null
+);
+
+alter table public.google_calendar_connections enable row level security;
+revoke all on table public.google_calendar_connections from anon, authenticated;
 
 -- Permissões de tabela (necessário para o role authenticated acessar via API)
 grant usage on schema public to authenticated;

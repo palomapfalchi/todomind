@@ -65,15 +65,17 @@ Plano de evolução do **ToDoMind** com foco em organização visual em caixas, 
 
 ---
 
-## v4.0 — Integração com Google Agenda (Próxima)
-- [ ] Conexão OAuth com Google Calendar via Edge/Cloud Functions (tokens protegidos no backend) acessível pelo Menu `☰`
-- [ ] Sincronização bidirecional seletiva: ações com data + horário (ou de caixas como *Compromissos*) criam/atualizam eventos no Google Agenda
-- [ ] Visão/Caixa especial **"Agenda de Hoje"** dentro do ToDoMind exibindo compromissos do Google Calendar
-- [ ] *Time-blocking* em 1 toque: agendar uma tarefa diretamente em um bloco de horário no calendário
+## v4.0 — Integração com Google Agenda & Gestos Mobile (Concluída)
+- [x] Migration Dexie `v6` (`calendarSync`, `googleEventId` nas ações e `calendarAutoSync` nas caixas) + tabela segura `google_calendar_connections` no Supabase
+- [x] Conexão OAuth com Google Calendar via Supabase Edge Function (`supabase/functions/google-calendar`) com tokens protegidos no backend, acessível pelo Menu `☰`
+- [x] Sincronização bidirecional seletiva com checkbox `[ ] Incluir no Google Agenda` na ação (e padrão opcional por caixa, ex.: *Compromissos*)
+- [x] Visão especial **"Agenda de Hoje"** dentro do ToDoMind exibindo compromissos do Google Calendar + ações agendadas (Hoje e Próximos 7 dias)
+- [x] *Time-blocking* em 1 toque: agendar uma tarefa diretamente em um bloco de horário no calendário (com fallback instantâneo via link do Google Agenda)
+- [x] **Gesto de voltar no celular:** suporte ao gesto nativo de voltar do Android (History API `popstate`) e deslizar da esquerda para a direita com indicador visual
 
 ---
 
-## v4.5+ — Expansão & Comando de Voz
+## v4.5+ — Expansão & Comando de Voz (Próxima)
 - [ ] **Login com Google (OAuth provider):** opção de entrar com conta Google no Supabase além de e-mail + senha e Magic Link
 - [ ] **Captura por voz (Web Speech API):** ditar ideias direto para a caixa *Despejo* ou para uma caixa específica
 - [ ] Compartilhamento de caixas específicas com outras pessoas (ex.: caixa *Mercado* compartilhada com família)

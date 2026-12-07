@@ -48,6 +48,7 @@ export interface TaskList {
   isInbox?: boolean;
   sortMode?: ListSortMode;
   isReusable?: boolean;
+  calendarAutoSync?: boolean;
   archivedAt?: number | null;
   createdAt: number;
   updatedAt: number;
@@ -70,6 +71,8 @@ export interface Task {
   subtasks?: Subtask[];
   estimatedMinutes?: EstimatedMinutes | null;
   energy?: EnergyLevel | null;
+  calendarSync?: boolean;
+  googleEventId?: string | null;
   createdAt: number;
   updatedAt: number;
   syncStatus?: SyncStatus;
@@ -83,6 +86,19 @@ export interface ToDoMindBackupPayload {
   exportedAt: string;
   lists: TaskList[];
   tasks: Task[];
+}
+
+export interface GoogleCalendarEvent {
+  id: string;
+  summary: string;
+  description?: string;
+  startDate: string; // YYYY-MM-DD
+  startTime: string | null; // HH:MM ou null se dia inteiro
+  endTime: string | null; // HH:MM ou null
+  allDay: boolean;
+  htmlLink?: string;
+  status?: string;
+  todomindTaskUuid?: string | null;
 }
 
 export const PRIORITY_LABEL: Record<Priority, string> = {

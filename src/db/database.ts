@@ -133,6 +133,31 @@ export class ToDoMindDatabase extends Dexie {
             task.lastSyncedAt = task.lastSyncedAt ?? null;
           });
       });
+
+    // Migration v6 (v4.0): Integração seletiva com Google Agenda (calendarSync, googleEventId, calendarAutoSync)
+    this.version(6)
+      .stores({
+        lists:
+          '++id, uuid, name, pinned, order, isInbox, isReusable, calendarAutoSync, archivedAt, syncStatus, deletedAt, createdAt, updatedAt',
+        tasks:
+          '++id, uuid, listId, completed, priority, dueDate, dueTime, energy, estimatedMinutes, calendarSync, googleEventId, order, syncStatus, deletedAt, createdAt, updatedAt',
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table('lists')
+          .toCollection()
+          .modify((list: Partial<TaskList>) => {
+            list.calendarAutoSync = list.calendarAutoSync ?? false;
+          });
+
+        await tx
+          .table('tasks')
+          .toCollection()
+          .modify((task: Partial<Task>) => {
+            task.calendarSync = task.calendarSync ?? false;
+            task.googleEventId = task.googleEventId ?? null;
+          });
+      });
   }
 }
 

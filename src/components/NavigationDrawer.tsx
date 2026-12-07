@@ -4,6 +4,8 @@ import {
   ArrowUpDown,
   Bell,
   BellOff,
+  Calendar,
+  CalendarCheck2,
   CheckCircle2,
   Cloud,
   CloudOff,
@@ -20,7 +22,8 @@ import type { CloudSyncState } from '../hooks/useCloudSync';
 
 interface NavigationDrawerProps {
   open: boolean;
-  currentView: 'home' | 'archived';
+  currentView: 'home' | 'agenda' | 'archived';
+  todayAgendaCount: number;
   archivedCount: number;
   canReorderBoxes: boolean;
   reorderBoxesMode: boolean;
@@ -31,10 +34,13 @@ interface NavigationDrawerProps {
   cloudUserEmail: string | null;
   cloudSyncState: CloudSyncState;
   cloudPendingCount: number;
+  googleCalendarConnected: boolean;
   onClose: () => void;
   onOpenAccount: () => void;
+  onOpenGoogleCalendar: () => void;
   onSyncNow: () => void;
   onSelectHome: () => void;
+  onSelectAgenda: () => void;
   onSelectArchived: () => void;
   onToggleReorderBoxes: () => void;
   onToggleReminders: () => void;
@@ -45,6 +51,7 @@ interface NavigationDrawerProps {
 export function NavigationDrawer({
   open,
   currentView,
+  todayAgendaCount,
   archivedCount,
   canReorderBoxes,
   reorderBoxesMode,
@@ -55,10 +62,13 @@ export function NavigationDrawer({
   cloudUserEmail,
   cloudSyncState,
   cloudPendingCount,
+  googleCalendarConnected,
   onClose,
   onOpenAccount,
+  onOpenGoogleCalendar,
   onSyncNow,
   onSelectHome,
+  onSelectAgenda,
   onSelectArchived,
   onToggleReorderBoxes,
   onToggleReminders,
@@ -98,7 +108,9 @@ export function NavigationDrawer({
         <div className="drawer-header">
           <div>
             <h2 className="drawer-brand">ToDoMind</h2>
-            <span className="drawer-version">v3.0 · Offline-first + Nuvem</span>
+            <span className="drawer-version">
+              v4.0 · Offline-first + Agenda
+            </span>
           </div>
           <button
             type="button"
@@ -205,6 +217,21 @@ export function NavigationDrawer({
 
             <button
               type="button"
+              className={`drawer-item ${currentView === 'agenda' ? 'is-active' : ''}`}
+              onClick={() => {
+                onSelectAgenda();
+                onClose();
+              }}
+            >
+              <Calendar size={17} />
+              <span className="drawer-item-text">Agenda de Hoje</span>
+              {todayAgendaCount > 0 && (
+                <span className="drawer-badge">{todayAgendaCount}</span>
+              )}
+            </button>
+
+            <button
+              type="button"
               className={`drawer-item ${currentView === 'archived' ? 'is-active' : ''}`}
               onClick={() => {
                 onSelectArchived();
@@ -220,7 +247,22 @@ export function NavigationDrawer({
           </div>
 
           <div className="drawer-section">
-            <span className="drawer-section-label">Organização</span>
+            <span className="drawer-section-label">Integrações & Organização</span>
+
+            <button
+              type="button"
+              className={`drawer-item ${googleCalendarConnected ? 'is-active' : ''}`}
+              onClick={() => {
+                onClose();
+                onOpenGoogleCalendar();
+              }}
+            >
+              <CalendarCheck2 size={17} />
+              <span className="drawer-item-text">Google Agenda</span>
+              <span className="drawer-pill-state">
+                {googleCalendarConnected ? 'Conectado' : 'Config.'}
+              </span>
+            </button>
 
             {canReorderBoxes && (
               <button

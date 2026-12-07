@@ -18,6 +18,8 @@ import {
   BatteryLow,
   BatteryMedium,
   Calendar,
+  CalendarClock,
+  CalendarPlus,
   Check,
   ChevronDown,
   ChevronUp,
@@ -54,6 +56,7 @@ import {
   reorderTaskToTarget,
   rescheduleOverdueTasks,
   resetListChecklist,
+  scheduleTaskTimeBlock,
   setListSortMode,
   sortLists,
   sortTasks,
@@ -79,19 +82,24 @@ import {
   type TaskList,
 } from './db/types';
 import { useCloudSync } from './hooks/useCloudSync';
+import { useGoogleCalendar } from './hooks/useGoogleCalendar';
 import { useLocalReminders } from './hooks/useLocalReminders';
+import { useMobileBackNavigation } from './hooks/useMobileBackNavigation';
 import { useTheme } from './hooks/useTheme';
 import { triggerHaptic } from './utils/haptics';
 import { AccountModal } from './components/AccountModal';
+import { AgendaView } from './components/AgendaView';
 import { BackupModal } from './components/BackupModal';
 import { BoxCard } from './components/BoxCard';
 import { BoxFormModal } from './components/BoxFormModal';
+import { GoogleCalendarModal } from './components/GoogleCalendarModal';
 import { Modal } from './components/Modal';
 import { NavigationDrawer } from './components/NavigationDrawer';
 import { OverdueBanner } from './components/OverdueBanner';
 import { QuickDumpBar } from './components/QuickDumpBar';
 import { SearchOverlay } from './components/SearchOverlay';
 import { TaskFormModal } from './components/TaskFormModal';
+import { TimeBlockModal } from './components/TimeBlockModal';
 import { Toast } from './components/Toast';
 
 type DragState = {
@@ -110,10 +118,16 @@ const STARTER_BOXES: Array<{
   color: BoxColorId;
   icon: BoxIconId;
   isReusable?: boolean;
+  calendarAutoSync?: boolean;
 }> = [
   { name: 'Mercado', color: 'emerald', icon: 'shopping-cart', isReusable: true },
   { name: 'Presentes', color: 'rose', icon: 'gift' },
-  { name: 'Compromissos', color: 'amber', icon: 'calendar' },
+  {
+    name: 'Compromissos',
+    color: 'amber',
+    icon: 'calendar',
+    calendarAutoSync: true,
+  },
   { name: 'Casa', color: 'cyan', icon: 'home', isReusable: true },
 ];
 
@@ -154,7 +168,7 @@ export default function App() {
   const toastTimerRef = useRef<number | null>(null);
   const popTimerRef = useRef<number | null>(null);
 
-  const [currentView, setCurrentView] = useState<'home' | 'archived'>('home');
+  const [currentView, setCurrentView] = useState<'home' | 'agenda' | 'archived'>('home');
   const [selectedListId, setSelectedListId] = useState<number | null>(null);
   const [detailQuickInput, setDetailQuickInput] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -179,11 +193,13 @@ export default function App() {
   const [editingList, setEditingList] = useState<TaskList | null>(null);
   const [listToDelete, setListToDelete] = useState<TaskList | null>(null);
 
-  // Modais de Ação, Backup e Conta
+  // Modais de Ação, Backup, Conta, Google Agenda e Time-blocking
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [backupModalOpen, setBackupModalOpen] = useState(false);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [gcalModalOpen, setGcalModalOpen] = useState(false);
+  const [timeBlockTask, setTimeBlockTask] = useState<Task | null>(null);
 
   // Edição inline de micropasso no card da ação
   const [editingSubtask, setEditingSubtask] = useState<{
@@ -239,6 +255,11 @@ export default function App() {
   }, []);
 
   const cloud = useCloudSync(showToast);
+  const gcal = useGoogleCalendar(
+    cloud.user?.id ?? null,
+    cloud.online,
+    showToast
+  );
 
   // Queries reativas do IndexedDB (ignora registros com soft-delete)
   const rawLists = useLiveQuery(async () => {
@@ -519,6 +540,7 @@ export default function App() {
     icon: BoxIconId;
     pinned: boolean;
     isReusable: boolean;
+    calendarAutoSync: boolean;
   }) => {
     if (editingList?.id != null) {
       await updateList(editingList.id, data);
@@ -586,6 +608,7 @@ export default function App() {
     color: BoxColorId;
     icon: BoxIconId;
     isReusable?: boolean;
+    calendarAutoSync?: boolean;
   }) => {
     await createList({
       name: starter.name,
@@ -593,6 +616,7 @@ export default function App() {
       icon: starter.icon,
       pinned: false,
       isReusable: starter.isReusable ?? false,
+      calendarAutoSync: starter.calendarAutoSync ?? false,
     });
     showToast(`Caixa "${starter.name}" criada`);
   };
@@ -680,6 +704,7 @@ export default function App() {
     subtasks: Subtask[];
     estimatedMinutes: EstimatedMinutes | null;
     energy: EnergyLevel | null;
+    calendarSync: boolean;
   }) => {
     const targetName =
       allSortedLists.find((l) => l.id === data.listId)?.name ?? 'sua caixa';
@@ -692,10 +717,47 @@ export default function App() {
           ? `Ação movida para ${targetName}`
           : `Ação atualizada em ${targetName}`
       );
+      const updated = await db.tasks.get(editingTask.id);
+      if (updated) void gcal.syncSingleTask(updated);
     } else {
-      await createTask(data);
+      const newId = await createTask(data);
       showToast(`Ação salva em ${targetName}`);
+      const created = await db.tasks.get(newId);
+      if (created && created.calendarSync) {
+        void gcal.syncSingleTask(created);
+      }
     }
+  };
+
+  const handleConfirmTimeBlock = async (
+    task: Task,
+    data: {
+      dueDate: string;
+      dueTime: string | null;
+      estimatedMinutes: EstimatedMinutes | null;
+      calendarSync: boolean;
+    }
+  ) => {
+    if (task.id == null) return;
+    const updated = await scheduleTaskTimeBlock(task.id, data);
+    triggerHaptic('check');
+    showToast(
+      data.dueTime
+        ? `Bloco agendado para ${data.dueTime}`
+        : 'Data agendada na sua agenda'
+    );
+    if (updated) {
+      void gcal.syncSingleTask(updated);
+    }
+  };
+
+  const handleDeleteTask = async (task: Task) => {
+    if (task.id == null) return;
+    await deleteTask(task.id);
+    if (task.googleEventId) {
+      void gcal.deleteTaskEvent(task.googleEventId);
+    }
+    showToast('Ação excluída');
   };
 
   const handleQuickAddInCard = async (listId: number, title: string) => {
@@ -859,6 +921,12 @@ export default function App() {
                 {ENERGY_LABEL[task.energy]}
               </span>
             )}
+            {task.calendarSync && (
+              <span className="badge badge-gcal">
+                <CalendarPlus size={11} />
+                Na agenda
+              </span>
+            )}
           </div>
 
           {subtasks.length > 0 && (
@@ -993,6 +1061,17 @@ export default function App() {
             </>
           ) : (
             <>
+              {!task.completed && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Agendar bloco na agenda"
+                  title="Time-blocking (agendar bloco)"
+                  onClick={() => setTimeBlockTask(task)}
+                >
+                  <CalendarClock size={17} />
+                </button>
+              )}
               <button
                 type="button"
                 className="icon-btn"
@@ -1005,12 +1084,7 @@ export default function App() {
                 type="button"
                 className="icon-btn danger"
                 aria-label="Excluir ação"
-                onClick={() => {
-                  if (task.id != null) {
-                    void deleteTask(task.id);
-                    showToast('Ação excluída');
-                  }
-                }}
+                onClick={() => void handleDeleteTask(task)}
               >
                 <Trash2 size={17} />
               </button>
@@ -1046,6 +1120,130 @@ export default function App() {
     if (st.completed.length > 0) return true;
     return st.pending.some((t) => (t.subtasks ?? []).some((s) => s.completed));
   }, [menuList, tasksByList]);
+
+  const todayAgendaCount = useMemo(() => {
+    const todayStr = getLocalDateString(0);
+    const todayTasks = (allTasks ?? []).filter(
+      (t) => !t.completed && activeListIdSet.has(t.listId) && t.dueDate === todayStr
+    );
+    const linkedIds = new Set(
+      todayTasks
+        .map((t) => t.googleEventId)
+        .filter((id): id is string => Boolean(id))
+    );
+    const extraGcal = gcal.events.filter(
+      (ev) => ev.startDate === todayStr && !linkedIds.has(ev.id)
+    );
+    return todayTasks.length + extraGcal.length;
+  }, [allTasks, activeListIdSet, gcal.events]);
+
+  // Navegação de voltar por gesto no celular (gesto voltar Android + deslizar da esquerda)
+  const canGoBack = Boolean(
+    selectedListId !== null ||
+      currentView !== 'home' ||
+      drawerOpen ||
+      searchOpen ||
+      menuList !== null ||
+      boxModalOpen ||
+      listToDelete !== null ||
+      taskModalOpen ||
+      backupModalOpen ||
+      accountModalOpen ||
+      gcalModalOpen ||
+      timeBlockTask !== null ||
+      editingSubtask !== null ||
+      reorderBoxesMode ||
+      reorderTasksMode
+  );
+
+  const handleMobileGoBack = useCallback((): boolean => {
+    if (timeBlockTask) {
+      setTimeBlockTask(null);
+      return selectedListId !== null || currentView !== 'home';
+    }
+    if (gcalModalOpen) {
+      setGcalModalOpen(false);
+      return selectedListId !== null || currentView !== 'home';
+    }
+    if (accountModalOpen) {
+      setAccountModalOpen(false);
+      return selectedListId !== null || currentView !== 'home';
+    }
+    if (backupModalOpen) {
+      setBackupModalOpen(false);
+      return selectedListId !== null || currentView !== 'home';
+    }
+    if (listToDelete) {
+      setListToDelete(null);
+      return selectedListId !== null || currentView !== 'home';
+    }
+    if (taskModalOpen) {
+      setTaskModalOpen(false);
+      return selectedListId !== null || currentView !== 'home';
+    }
+    if (boxModalOpen) {
+      setBoxModalOpen(false);
+      return selectedListId !== null || currentView !== 'home';
+    }
+    if (menuList) {
+      setMenuList(null);
+      return selectedListId !== null || currentView !== 'home';
+    }
+    if (searchOpen) {
+      setSearchOpen(false);
+      return selectedListId !== null || currentView !== 'home';
+    }
+    if (drawerOpen) {
+      setDrawerOpen(false);
+      return selectedListId !== null || currentView !== 'home';
+    }
+    if (editingSubtask) {
+      setEditingSubtask(null);
+      setEditingSubtaskTitle('');
+      return selectedListId !== null || currentView !== 'home';
+    }
+    if (reorderTasksMode) {
+      setReorderTasksMode(false);
+      return true;
+    }
+    if (selectedListId !== null) {
+      setSelectedListId(null);
+      setDetailQuickInput('');
+      setReorderTasksMode(false);
+      return currentView !== 'home';
+    }
+    if (reorderBoxesMode) {
+      setReorderBoxesMode(false);
+      return false;
+    }
+    if (currentView !== 'home') {
+      setCurrentView('home');
+      return false;
+    }
+    return false;
+  }, [
+    timeBlockTask,
+    gcalModalOpen,
+    accountModalOpen,
+    backupModalOpen,
+    listToDelete,
+    taskModalOpen,
+    boxModalOpen,
+    menuList,
+    searchOpen,
+    drawerOpen,
+    editingSubtask,
+    reorderTasksMode,
+    selectedListId,
+    reorderBoxesMode,
+    currentView,
+  ]);
+
+  const { swipeProgress } = useMobileBackNavigation({
+    canGoBack,
+    swipeDisabled: isDragging,
+    onGoBack: handleMobileGoBack,
+  });
 
   return (
     <div className={`app-shell ${isDragging ? 'is-dragging-global' : ''}`}>
@@ -1084,23 +1282,41 @@ export default function App() {
             </>
           ) : (
             <>
-              <button
-                type="button"
-                className="icon-btn"
-                aria-label="Abrir menu"
-                title="Menu"
-                onClick={() => setDrawerOpen(true)}
-              >
-                <Menu size={20} />
-              </button>
+              {currentView !== 'home' ? (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Voltar para caixas"
+                  title="Voltar"
+                  onClick={() => setCurrentView('home')}
+                >
+                  <ArrowLeft size={20} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Abrir menu"
+                  title="Menu"
+                  onClick={() => setDrawerOpen(true)}
+                >
+                  <Menu size={20} />
+                </button>
+              )}
               <div className="header-title-wrap">
                 <h1 className="header-title">
-                  {currentView === 'archived' ? 'Arquivadas' : 'ToDoMind'}
+                  {currentView === 'archived'
+                    ? 'Arquivadas'
+                    : currentView === 'agenda'
+                      ? 'Agenda de Hoje'
+                      : 'ToDoMind'}
                 </h1>
                 <span className="header-subtitle">
                   {currentView === 'archived'
                     ? `${archivedLists.length} caixa${archivedLists.length === 1 ? '' : 's'} pausada${archivedLists.length === 1 ? '' : 's'}`
-                    : `${activeLists.length} caixa${activeLists.length === 1 ? '' : 's'} · ${totalPending} ${totalPending === 1 ? 'ação pendente' : 'ações pendentes'}`}
+                    : currentView === 'agenda'
+                      ? `${todayAgendaCount} ${todayAgendaCount === 1 ? 'item hoje' : 'itens hoje'}`
+                      : `${activeLists.length} caixa${activeLists.length === 1 ? '' : 's'} · ${totalPending} ${totalPending === 1 ? 'ação pendente' : 'ações pendentes'}`}
                 </span>
               </div>
             </>
@@ -1151,7 +1367,20 @@ export default function App() {
 
       <main className="content">
         {!activeList ? (
-          currentView === 'archived' ? (
+          currentView === 'agenda' ? (
+            <AgendaView
+              lists={allSortedLists}
+              tasks={allTasks ?? []}
+              gcal={gcal}
+              online={cloud.online}
+              onToggleTask={(taskId, completed) =>
+                void handleToggleTask(taskId, completed)
+              }
+              onEditTask={(task) => openEditTask(task)}
+              onOpenTimeBlock={(task) => setTimeBlockTask(task)}
+              onOpenCalendarSettings={() => setGcalModalOpen(true)}
+            />
+          ) : currentView === 'archived' ? (
             <section className="archived-stack" aria-label="Caixas arquivadas">
               {archivedLists.length > 0 ? (
                 archivedLists.map((list) => {
@@ -1501,6 +1730,19 @@ export default function App() {
         </div>
       )}
 
+      {swipeProgress > 0.08 && (
+        <div
+          className={`swipe-back-indicator ${swipeProgress >= 1 ? 'is-ready' : ''}`}
+          style={{
+            transform: `translate3d(${Math.round(swipeProgress * 36 - 24)}px, -50%, 0) scale(${0.85 + swipeProgress * 0.2})`,
+            opacity: Math.min(1, swipeProgress * 1.4),
+          }}
+          aria-hidden="true"
+        >
+          <ArrowLeft size={18} />
+        </div>
+      )}
+
       <Toast message={toastMessage} />
 
       {(activeList || currentView === 'home') && (
@@ -1519,6 +1761,7 @@ export default function App() {
       <NavigationDrawer
         open={drawerOpen}
         currentView={currentView}
+        todayAgendaCount={todayAgendaCount}
         archivedCount={archivedLists.length}
         canReorderBoxes={canReorderAnyBox}
         reorderBoxesMode={reorderBoxesMode}
@@ -1529,12 +1772,19 @@ export default function App() {
         cloudUserEmail={cloud.user?.email ?? null}
         cloudSyncState={cloud.syncState}
         cloudPendingCount={cloud.pendingCount}
+        googleCalendarConnected={gcal.connected}
         onClose={() => setDrawerOpen(false)}
         onOpenAccount={() => setAccountModalOpen(true)}
+        onOpenGoogleCalendar={() => setGcalModalOpen(true)}
         onSyncNow={() => void cloud.syncNow(false)}
         onSelectHome={() => {
           setCurrentView('home');
           setSelectedListId(null);
+        }}
+        onSelectAgenda={() => {
+          setCurrentView('agenda');
+          setSelectedListId(null);
+          setReorderBoxesMode(false);
         }}
         onSelectArchived={() => {
           setCurrentView('archived');
@@ -1711,8 +1961,18 @@ export default function App() {
         initialTask={editingTask}
         lists={activeLists}
         defaultListId={activeList?.id ?? inboxList?.id ?? null}
+        googleCalendarConnected={gcal.connected}
         onClose={() => setTaskModalOpen(false)}
         onSubmit={handleSaveTask}
+      />
+
+      {/* Modal Time-blocking em 1 toque */}
+      <TimeBlockModal
+        open={Boolean(timeBlockTask)}
+        task={timeBlockTask}
+        googleCalendarConnected={gcal.connected}
+        onClose={() => setTimeBlockTask(null)}
+        onConfirm={handleConfirmTimeBlock}
       />
 
       {/* Modal Backup Local JSON */}
@@ -1729,6 +1989,20 @@ export default function App() {
         cloud={cloud}
         onClose={() => setAccountModalOpen(false)}
         onToast={showToast}
+      />
+
+      {/* Modal Integração Google Agenda */}
+      <GoogleCalendarModal
+        open={gcalModalOpen}
+        isSignedIn={Boolean(cloud.user)}
+        online={cloud.online}
+        gcal={gcal}
+        onClose={() => setGcalModalOpen(false)}
+        onOpenAccount={() => setAccountModalOpen(true)}
+        onOpenAgenda={() => {
+          setCurrentView('agenda');
+          setSelectedListId(null);
+        }}
       />
     </div>
   );
