@@ -109,7 +109,7 @@ async function getValidAccessToken(
   if (!tokenRes.ok || !tokenData.access_token) {
     throw new Error(
       tokenData.error_description ||
-        'Não foi possível renovar o token do Google Agenda. Reconecte.'
+      'Não foi possível renovar o token do Google Agenda. Reconecte.'
     );
   }
 
