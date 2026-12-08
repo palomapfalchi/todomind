@@ -78,6 +78,7 @@ create table if not exists public.google_calendar_connections (
 
 alter table public.google_calendar_connections enable row level security;
 revoke all on table public.google_calendar_connections from anon, authenticated;
+grant all on table public.google_calendar_connections to service_role;
 
 -- Permissões de tabela (necessário para o role authenticated acessar via API)
 grant usage on schema public to authenticated;

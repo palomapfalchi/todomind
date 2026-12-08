@@ -36,6 +36,12 @@ function jsonResponse(payload: unknown, status = 200): Response {
   });
 }
 
+function errorResponse(message: string, action = ''): Response {
+  console.error('[google-calendar]', action || 'error', message);
+  // Retorna 200 com { error } para o supabase.functions.invoke sempre entregar a mensagem real ao app
+  return jsonResponse({ error: message }, 200);
+}
+
 function addMinutesToTime(
   dateStr: string,
   timeStr: string,
@@ -133,7 +139,6 @@ Deno.serve(async (req: Request) => {
 
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
-    const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
     const supabaseServiceRoleKey =
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
     const googleClientId = Deno.env.get('GOOGLE_CLIENT_ID') ?? '';
@@ -141,31 +146,39 @@ Deno.serve(async (req: Request) => {
 
     const authHeader = req.headers.get('Authorization') ?? '';
     if (!authHeader.startsWith('Bearer ')) {
-      return jsonResponse({ error: 'Token de autenticação ausente.' }, 401);
+      return errorResponse('Token de autenticação ausente.', 'auth');
     }
 
-    const userClient = createClient(supabaseUrl, supabaseAnonKey, {
-      global: { headers: { Authorization: authHeader } },
-    });
+    const jwtToken = authHeader.replace(/^Bearer\s+/i, '').trim();
+    const adminClient = createClient(supabaseUrl, supabaseServiceRoleKey);
     const {
       data: { user },
       error: authErr,
-    } = await userClient.auth.getUser();
+    } = await adminClient.auth.getUser(jwtToken);
 
     if (authErr || !user) {
-      return jsonResponse({ error: 'Usuário não autenticado.' }, 401);
+      return errorResponse(
+        `Usuário não autenticado: ${authErr?.message ?? 'sessão inválida'}`,
+        'auth'
+      );
     }
 
-    const adminClient = createClient(supabaseUrl, supabaseServiceRoleKey);
     const body = await req.json().catch(() => ({}));
     const action = String(body.action ?? '');
 
     if (action === 'status') {
-      const { data } = await adminClient
+      const { data, error: statusErr } = await adminClient
         .from('google_calendar_connections')
         .select('google_email, calendar_id, updated_at')
         .eq('user_id', user.id)
         .maybeSingle();
+
+      if (statusErr) {
+        return errorResponse(
+          `Erro ao ler google_calendar_connections: ${statusErr.message}`,
+          action
+        );
+      }
 
       return jsonResponse({
         configured: Boolean(googleClientId && googleClientSecret),
@@ -177,18 +190,15 @@ Deno.serve(async (req: Request) => {
 
     if (action === 'auth-url') {
       if (!googleClientId || !googleClientSecret) {
-        return jsonResponse(
-          {
-            error:
-              'Configure GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET nos Secrets do Supabase.',
-          },
-          400
+        return errorResponse(
+          'Configure GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET nos Secrets do Supabase.',
+          action
         );
       }
 
       const redirectUri = String(body.redirectUri ?? '').trim();
       if (!redirectUri) {
-        return jsonResponse({ error: 'redirectUri obrigatório.' }, 400);
+        return errorResponse('redirectUri obrigatório.', action);
       }
 
       const state = `todomind_gcal:${user.id}`;
@@ -210,19 +220,16 @@ Deno.serve(async (req: Request) => {
 
     if (action === 'exchange-code') {
       if (!googleClientId || !googleClientSecret) {
-        return jsonResponse(
-          { error: 'GOOGLE_CLIENT_ID/SECRET não configurados no servidor.' },
-          400
+        return errorResponse(
+          'GOOGLE_CLIENT_ID/SECRET não configurados no servidor.',
+          action
         );
       }
 
       const code = String(body.code ?? '').trim();
       const redirectUri = String(body.redirectUri ?? '').trim();
       if (!code || !redirectUri) {
-        return jsonResponse(
-          { error: 'Código OAuth ou redirectUri ausente.' },
-          400
-        );
+        return errorResponse('Código OAuth ou redirectUri ausente.', action);
       }
 
       const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
@@ -239,14 +246,11 @@ Deno.serve(async (req: Request) => {
 
       const tokenData = await tokenRes.json();
       if (!tokenRes.ok || !tokenData.access_token) {
-        return jsonResponse(
-          {
-            error:
-              tokenData.error_description ||
-              tokenData.error ||
-              'Falha ao trocar código OAuth com o Google.',
-          },
-          400
+        return errorResponse(
+          tokenData.error_description ||
+            tokenData.error ||
+            'Falha ao trocar código OAuth com o Google.',
+          action
         );
       }
 
@@ -293,7 +297,10 @@ Deno.serve(async (req: Request) => {
         );
 
       if (upsertErr) {
-        return jsonResponse({ error: upsertErr.message }, 500);
+        return errorResponse(
+          `Erro ao salvar conexão Google Agenda: ${upsertErr.message}`,
+          action
+        );
       }
 
       return jsonResponse({
@@ -318,11 +325,15 @@ Deno.serve(async (req: Request) => {
       .eq('user_id', user.id)
       .maybeSingle();
 
-    if (connErr || !connData) {
-      return jsonResponse(
-        { error: 'Google Agenda não conectado nesta conta.' },
-        400
+    if (connErr) {
+      return errorResponse(
+        `Erro ao consultar conexão Google Agenda: ${connErr.message}`,
+        action
       );
+    }
+
+    if (!connData) {
+      return errorResponse('Google Agenda não conectado nesta conta.', action);
     }
 
     const conn = connData as CalendarConnectionRow;
@@ -361,13 +372,10 @@ Deno.serve(async (req: Request) => {
 
       const data = await res.json();
       if (!res.ok) {
-        return jsonResponse(
-          {
-            error:
-              data.error?.message ||
-              'Não foi possível buscar eventos do Google Agenda.',
-          },
-          res.status
+        return errorResponse(
+          data.error?.message ||
+            'Não foi possível buscar eventos do Google Agenda.',
+          action
         );
       }
 
@@ -434,9 +442,9 @@ Deno.serve(async (req: Request) => {
       };
 
       if (!task?.title || !task?.dueDate) {
-        return jsonResponse(
-          { error: 'Título e data são obrigatórios para criar evento.' },
-          400
+        return errorResponse(
+          'Título e data são obrigatórios para criar evento.',
+          action
         );
       }
 
@@ -531,13 +539,9 @@ Deno.serve(async (req: Request) => {
 
       const data = await res.json();
       if (!res.ok) {
-        return jsonResponse(
-          {
-            error:
-              data.error?.message ||
-              'Erro ao salvar evento no Google Agenda.',
-          },
-          res.status
+        return errorResponse(
+          data.error?.message || 'Erro ao salvar evento no Google Agenda.',
+          action
         );
       }
 
@@ -563,19 +567,19 @@ Deno.serve(async (req: Request) => {
 
       if (!res.ok && res.status !== 404 && res.status !== 410) {
         const data = await res.json().catch(() => ({}));
-        return jsonResponse(
-          { error: data.error?.message || 'Erro ao remover evento da agenda.' },
-          res.status
+        return errorResponse(
+          data.error?.message || 'Erro ao remover evento da agenda.',
+          action
         );
       }
 
       return jsonResponse({ deleted: true });
     }
 
-    return jsonResponse({ error: `Ação desconhecida: ${action}` }, 400);
+    return errorResponse(`Ação desconhecida: ${action}`, action);
   } catch (err) {
     const message =
       err instanceof Error ? err.message : 'Erro interno na Edge Function.';
-    return jsonResponse({ error: message }, 500);
+    return errorResponse(message, 'uncaught');
   }
 });

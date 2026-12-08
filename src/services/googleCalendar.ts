@@ -55,13 +55,23 @@ async function invokeCalendarFunction<T>(
     let detailedMessage = error.message || 'Edge Function google-calendar indisponível.';
     try {
       const ctx = (error as { context?: Response }).context;
-      if (ctx && typeof ctx.json === 'function') {
-        const parsed = (await ctx.clone().json().catch(() => null)) as {
-          error?: string;
-          message?: string;
-        } | null;
-        if (parsed?.error) detailedMessage = String(parsed.error);
-        else if (parsed?.message) detailedMessage = String(parsed.message);
+      if (ctx && typeof ctx.text === 'function') {
+        const rawText = await ctx.clone().text().catch(() => '');
+        if (rawText) {
+          try {
+            const parsed = JSON.parse(rawText) as {
+              error?: string;
+              message?: string;
+              msg?: string;
+            };
+            if (parsed.error) detailedMessage = String(parsed.error);
+            else if (parsed.message) detailedMessage = String(parsed.message);
+            else if (parsed.msg) detailedMessage = String(parsed.msg);
+            else detailedMessage = `HTTP ${ctx.status}: ${rawText.slice(0, 160)}`;
+          } catch {
+            detailedMessage = `HTTP ${ctx.status}: ${rawText.slice(0, 160)}`;
+          }
+        }
       }
     } catch {
       // mantém mensagem padrão
