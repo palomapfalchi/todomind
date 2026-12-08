@@ -426,6 +426,8 @@ Deno.serve(async (req: Request) => {
         description?: string;
         dueDate?: string;
         dueTime?: string | null;
+        startDateTime?: string | null;
+        endDateTime?: string | null;
         estimatedMinutes?: number | null;
         googleEventId?: string | null;
         timeZone?: string;
@@ -456,18 +458,28 @@ Deno.serve(async (req: Request) => {
         },
       };
 
-      if (task.dueTime) {
+      if (task.startDateTime && task.endDateTime) {
+        // RFC3339 completo com offset do fuso do usuário (ex: 2026-12-08T15:00:00-03:00)
+        eventBody.start = {
+          dateTime: task.startDateTime,
+          timeZone,
+        };
+        eventBody.end = {
+          dateTime: task.endDateTime,
+          timeZone,
+        };
+      } else if (task.dueTime) {
         const end = addMinutesToTime(
           task.dueDate,
           task.dueTime,
           durationMinutes
         );
         eventBody.start = {
-          dateTime: `${task.dueDate}T${task.dueTime}:00`,
+          dateTime: `${task.dueDate}T${task.dueTime}:00-03:00`,
           timeZone,
         };
         eventBody.end = {
-          dateTime: `${end.date}T${end.time}:00`,
+          dateTime: `${end.date}T${end.time}:00-03:00`,
           timeZone,
         };
       } else {

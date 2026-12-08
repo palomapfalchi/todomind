@@ -22,6 +22,26 @@ export function getGoogleCalendarRedirectUri(): string {
   return `${window.location.origin}${window.location.pathname}`;
 }
 
+function formatLocalRfc3339(
+  dateStr: string,
+  timeStr: string,
+  addMinutes = 0
+): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const [hh, mm] = timeStr.split(':').map(Number);
+  const dt = new Date(y, m - 1, d, hh, mm, 0, 0);
+  if (addMinutes !== 0) {
+    dt.setMinutes(dt.getMinutes() + addMinutes);
+  }
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const offsetMinutes = -dt.getTimezoneOffset();
+  const sign = offsetMinutes >= 0 ? '+' : '-';
+  const absOff = Math.abs(offsetMinutes);
+  const offH = pad(Math.floor(absOff / 60));
+  const offM = pad(absOff % 60);
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}:00${sign}${offH}:${offM}`;
+}
+
 async function invokeCalendarFunction<T>(
   supabase: SupabaseClient,
   body: Record<string, unknown>
@@ -32,7 +52,21 @@ async function invokeCalendarFunction<T>(
   );
 
   if (error) {
-    throw new Error(error.message || 'Edge Function google-calendar indisponível.');
+    let detailedMessage = error.message || 'Edge Function google-calendar indisponível.';
+    try {
+      const ctx = (error as { context?: Response }).context;
+      if (ctx && typeof ctx.json === 'function') {
+        const parsed = (await ctx.clone().json().catch(() => null)) as {
+          error?: string;
+          message?: string;
+        } | null;
+        if (parsed?.error) detailedMessage = String(parsed.error);
+        else if (parsed?.message) detailedMessage = String(parsed.message);
+      }
+    } catch {
+      // mantém mensagem padrão
+    }
+    throw new Error(detailedMessage);
   }
   if (data && typeof data === 'object' && 'error' in data && data.error) {
     throw new Error(String(data.error));
@@ -100,6 +134,19 @@ export async function upsertGoogleCalendarEvent(
   supabase: SupabaseClient,
   task: Task
 ): Promise<{ googleEventId: string; htmlLink?: string }> {
+  const durationMinutes =
+    typeof task.estimatedMinutes === 'number' && task.estimatedMinutes > 0
+      ? task.estimatedMinutes
+      : 30;
+  const startDateTime =
+    task.dueDate && task.dueTime
+      ? formatLocalRfc3339(task.dueDate, task.dueTime, 0)
+      : null;
+  const endDateTime =
+    task.dueDate && task.dueTime
+      ? formatLocalRfc3339(task.dueDate, task.dueTime, durationMinutes)
+      : null;
+
   return invokeCalendarFunction(supabase, {
     action: 'upsert-event',
     task: {
@@ -108,7 +155,9 @@ export async function upsertGoogleCalendarEvent(
       description: task.description ?? '',
       dueDate: task.dueDate,
       dueTime: task.dueTime ?? null,
-      estimatedMinutes: task.estimatedMinutes ?? 30,
+      startDateTime,
+      endDateTime,
+      estimatedMinutes: durationMinutes,
       googleEventId: task.googleEventId ?? null,
       timeZone: getBrowserTimeZone(),
     },

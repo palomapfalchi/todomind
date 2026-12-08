@@ -7,6 +7,7 @@ import {
   ExternalLink,
   Link2,
   Pencil,
+  Plus,
   RefreshCw,
 } from 'lucide-react';
 import { getLocalDateString } from '../db/repositories';
@@ -21,6 +22,7 @@ interface AgendaViewProps {
   online: boolean;
   onToggleTask: (taskId: number, completed: boolean) => void;
   onEditTask: (task: Task) => void;
+  onCreateCalendarEvent: () => void;
   onOpenTimeBlock: (task: Task) => void;
   onOpenCalendarSettings: () => void;
 }
@@ -64,6 +66,7 @@ export function AgendaView({
   online,
   onToggleTask,
   onEditTask,
+  onCreateCalendarEvent,
   onOpenTimeBlock,
   onOpenCalendarSettings,
 }: AgendaViewProps) {
@@ -221,27 +224,42 @@ export function AgendaView({
         </div>
       </section>
 
-      {/* Filtro Hoje / Próximos 7 dias */}
-      <div className="account-tabs" role="tablist">
+      {/* Filtro Hoje / Próximos 7 dias + Criar novo evento */}
+      <div className="agenda-toolbar-row">
+        <div className="account-tabs agenda-tabs-grow" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={scope === 'today'}
+            className={`account-tab ${scope === 'today' ? 'is-active' : ''}`}
+            onClick={() => setScope('today')}
+          >
+            Hoje
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={scope === 'week'}
+            className={`account-tab ${scope === 'week' ? 'is-active' : ''}`}
+            onClick={() => setScope('week')}
+          >
+            Próximos 7 dias
+          </button>
+        </div>
+
         <button
           type="button"
-          role="tab"
-          aria-selected={scope === 'today'}
-          className={`account-tab ${scope === 'today' ? 'is-active' : ''}`}
-          onClick={() => setScope('today')}
+          className="btn btn-primary agenda-add-btn"
+          onClick={onCreateCalendarEvent}
         >
-          Hoje
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={scope === 'week'}
-          className={`account-tab ${scope === 'week' ? 'is-active' : ''}`}
-          onClick={() => setScope('week')}
-        >
-          Próximos 7 dias
+          <Plus size={15} />
+          <span>Novo evento</span>
         </button>
       </div>
+
+      {gcal.lastError && (
+        <div className="account-feedback is-error">{gcal.lastError}</div>
+      )}
 
       {/* Linha do tempo unificada */}
       {groupedDays.length > 0 ? (

@@ -30,6 +30,7 @@ interface TaskFormModalProps {
   initialTask: Task | null;
   lists: TaskList[];
   defaultListId: number | null;
+  defaultCalendarSync?: boolean;
   googleCalendarConnected: boolean;
   onClose: () => void;
   onSubmit: (data: {
@@ -61,6 +62,7 @@ export function TaskFormModal({
   initialTask,
   lists,
   defaultListId,
+  defaultCalendarSync = false,
   googleCalendarConnected,
   onClose,
   onSubmit,
@@ -83,23 +85,24 @@ export function TaskFormModal({
       const targetListId =
         initialTask?.listId ?? defaultListId ?? lists[0]?.id ?? 0;
       const targetList = lists.find((l) => l.id === targetListId);
+      const autoCalendar = initialTask
+        ? Boolean(initialTask.calendarSync)
+        : Boolean(defaultCalendarSync || targetList?.calendarAutoSync);
       setTitle(initialTask?.title ?? '');
       setDescription(initialTask?.description ?? '');
       setPriority(initialTask?.priority ?? 'media');
-      setDueDate(initialTask?.dueDate ?? '');
+      setDueDate(
+        initialTask?.dueDate ?? (autoCalendar ? getLocalDateString(0) : '')
+      );
       setDueTime(initialTask?.dueTime ?? '');
       setListId(targetListId);
       setEstimatedMinutes(initialTask?.estimatedMinutes ?? null);
       setEnergy(initialTask?.energy ?? null);
-      setCalendarSync(
-        initialTask
-          ? Boolean(initialTask.calendarSync)
-          : Boolean(targetList?.calendarAutoSync)
-      );
+      setCalendarSync(autoCalendar);
       setSubtasks(initialTask?.subtasks ? [...initialTask.subtasks] : []);
       setNewSubtaskTitle('');
     }
-  }, [open, initialTask, defaultListId, lists]);
+  }, [open, initialTask, defaultListId, defaultCalendarSync, lists]);
 
   const handleAddSubtask = () => {
     const trimmed = newSubtaskTitle.trim();

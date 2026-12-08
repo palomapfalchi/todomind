@@ -196,6 +196,8 @@ export default function App() {
   // Modais de Ação, Backup, Conta, Google Agenda e Time-blocking
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const [taskModalDefaultCalendar, setTaskModalDefaultCalendar] =
+    useState(false);
   const [backupModalOpen, setBackupModalOpen] = useState(false);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [gcalModalOpen, setGcalModalOpen] = useState(false);
@@ -631,13 +633,15 @@ export default function App() {
   };
 
   // Handlers de Ação
-  const openCreateTask = () => {
+  const openCreateTask = (withCalendarSync = false) => {
     setEditingTask(null);
+    setTaskModalDefaultCalendar(withCalendarSync);
     setTaskModalOpen(true);
   };
 
   const openEditTask = (task: Task) => {
     setEditingTask(task);
+    setTaskModalDefaultCalendar(false);
     setTaskModalOpen(true);
   };
 
@@ -1377,6 +1381,7 @@ export default function App() {
                 void handleToggleTask(taskId, completed)
               }
               onEditTask={(task) => openEditTask(task)}
+              onCreateCalendarEvent={() => openCreateTask(true)}
               onOpenTimeBlock={(task) => setTimeBlockTask(task)}
               onOpenCalendarSettings={() => setGcalModalOpen(true)}
             />
@@ -1745,13 +1750,29 @@ export default function App() {
 
       <Toast message={toastMessage} />
 
-      {(activeList || currentView === 'home') && (
+      {(activeList || currentView === 'home' || currentView === 'agenda') && (
         <button
           type="button"
           className="fab"
-          aria-label={activeList ? 'Nova ação detalhada' : 'Nova caixa'}
-          title={activeList ? 'Nova ação detalhada' : 'Nova caixa'}
-          onClick={activeList ? openCreateTask : openCreateBox}
+          aria-label={
+            activeList
+              ? 'Nova ação detalhada'
+              : currentView === 'agenda'
+                ? 'Novo evento na agenda'
+                : 'Nova caixa'
+          }
+          title={
+            activeList
+              ? 'Nova ação detalhada'
+              : currentView === 'agenda'
+                ? 'Novo evento na agenda'
+                : 'Nova caixa'
+          }
+          onClick={() => {
+            if (activeList) openCreateTask(false);
+            else if (currentView === 'agenda') openCreateTask(true);
+            else openCreateBox();
+          }}
         >
           <Plus size={24} />
         </button>
@@ -1960,9 +1981,20 @@ export default function App() {
         open={taskModalOpen}
         initialTask={editingTask}
         lists={activeLists}
-        defaultListId={activeList?.id ?? inboxList?.id ?? null}
+        defaultListId={
+          activeList?.id ??
+          (taskModalDefaultCalendar
+            ? activeLists.find((l) => l.calendarAutoSync)?.id ??
+              inboxList?.id ??
+              null
+            : inboxList?.id ?? null)
+        }
+        defaultCalendarSync={taskModalDefaultCalendar}
         googleCalendarConnected={gcal.connected}
-        onClose={() => setTaskModalOpen(false)}
+        onClose={() => {
+          setTaskModalOpen(false);
+          setTaskModalDefaultCalendar(false);
+        }}
         onSubmit={handleSaveTask}
       />
 

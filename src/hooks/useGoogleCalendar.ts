@@ -15,6 +15,25 @@ import {
 
 const EVENTS_CACHE_KEY = 'todomind-gcal-events-cache';
 
+// Captura o retorno OAuth logo na carga inicial da página (antes de qualquer replaceState)
+let pendingOAuthCode: string | null = null;
+if (typeof window !== 'undefined') {
+  const initialParams = new URLSearchParams(window.location.search);
+  const code = initialParams.get('code');
+  const state = initialParams.get('state') ?? '';
+  if (code && state.startsWith('todomind_gcal:')) {
+    pendingOAuthCode = code;
+    initialParams.delete('code');
+    initialParams.delete('state');
+    initialParams.delete('scope');
+    initialParams.delete('authuser');
+    initialParams.delete('prompt');
+    const nextSearch = initialParams.toString();
+    const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+    window.history.replaceState({}, '', nextUrl);
+  }
+}
+
 export interface GoogleCalendarController {
   connected: boolean;
   backendConfigured: boolean;
@@ -214,11 +233,13 @@ export function useGoogleCalendar(
 
       try {
         const params = new URLSearchParams(window.location.search);
-        const oauthCode = params.get('code');
-        const oauthState = params.get('state') ?? '';
+        const urlCode = params.get('code');
+        const urlState = params.get('state') ?? '';
+        let oauthCode = pendingOAuthCode;
+        pendingOAuthCode = null;
 
-        if (oauthCode && oauthState.startsWith('todomind_gcal:')) {
-          // Limpa parâmetros da URL imediatamente
+        if (!oauthCode && urlCode && urlState.startsWith('todomind_gcal:')) {
+          oauthCode = urlCode;
           params.delete('code');
           params.delete('state');
           params.delete('scope');
@@ -227,7 +248,9 @@ export function useGoogleCalendar(
           const nextSearch = params.toString();
           const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
           window.history.replaceState({}, '', nextUrl);
+        }
 
+        if (oauthCode) {
           const exchanged = await exchangeGoogleCalendarCode(
             supabase,
             oauthCode
@@ -337,12 +360,13 @@ export function useGoogleCalendar(
           void refreshAndSync(true);
         }
       } catch (err) {
+        console.error('[ToDoMind GCal syncSingleTask]', err);
         const msg =
           err instanceof Error
             ? err.message
             : 'Não foi possível atualizar no Google Agenda.';
         setLastError(msg);
-        onNotifyRef.current?.(msg);
+        onNotifyRef.current?.(`Google Agenda: ${msg}`);
       }
     },
     [userId, refreshAndSync]
