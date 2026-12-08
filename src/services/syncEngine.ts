@@ -180,7 +180,9 @@ async function ensureAllLocalUuids(): Promise<void> {
 
 function mapRemoteListToLocal(
   row: RemoteTaskListRow,
-  syncTime: number
+  syncTime: number,
+  currentUserId: string,
+  shareInfo?: { ownerEmail: string | null; isShared: boolean }
 ): Omit<TaskList, 'id'> {
   const color: BoxColorId = VALID_COLORS.has(row.color as BoxColorId)
     ? (row.color as BoxColorId)
@@ -191,6 +193,7 @@ function mapRemoteListToLocal(
       ? 'inbox'
       : 'list';
   const sortMode: ListSortMode = row.sort_mode === 'manual' ? 'manual' : 'auto';
+  const isForeignOwner = row.user_id !== currentUserId;
 
   return {
     uuid: row.uuid,
@@ -199,10 +202,13 @@ function mapRemoteListToLocal(
     icon,
     pinned: Boolean(row.pinned),
     order: toSafeNumber(row.sort_order, 0),
-    isInbox: Boolean(row.is_inbox),
+    isInbox: isForeignOwner ? false : Boolean(row.is_inbox),
     sortMode,
     isReusable: Boolean(row.is_reusable),
     calendarAutoSync: Boolean(row.calendar_auto_sync),
+    ownerId: row.user_id,
+    sharedByEmail: isForeignOwner ? shareInfo?.ownerEmail ?? 'Compartilhada' : null,
+    isShared: isForeignOwner ? true : Boolean(shareInfo?.isShared),
     archivedAt: toNullableNumber(row.archived_at),
     createdAt: toSafeNumber(row.created_at, syncTime),
     updatedAt: toSafeNumber(row.updated_at, syncTime),
@@ -245,6 +251,7 @@ function mapRemoteTaskToLocal(
     energy,
     calendarSync: Boolean(row.calendar_sync),
     googleEventId: row.google_event_id ?? null,
+    ownerId: row.user_id,
     createdAt: toSafeNumber(row.created_at, syncTime),
     updatedAt: toSafeNumber(row.updated_at, syncTime),
     deletedAt: toNullableNumber(row.deleted_at),
@@ -343,11 +350,10 @@ export async function runCloudSync(
   const querySince =
     prevCursor > 0 ? Math.max(0, prevCursor - CLOCK_SKEW_BUFFER_MS) : 0;
 
-  // 1) PULL — Busca alterações remotas de listas e tarefas
+  // 1) PULL — Busca alterações remotas de listas (próprias + compartilhadas via RLS) e tarefas
   let listQuery = supabase
     .from('task_lists')
     .select('*')
-    .eq('user_id', userId)
     .order('updated_at', { ascending: true });
   if (querySince > 0) {
     listQuery = listQuery.gt('updated_at', querySince);
@@ -356,13 +362,24 @@ export async function runCloudSync(
   let taskQuery = supabase
     .from('tasks')
     .select('*')
-    .eq('user_id', userId)
     .order('updated_at', { ascending: true });
   if (querySince > 0) {
     taskQuery = taskQuery.gt('updated_at', querySince);
   }
 
-  const [listsRes, tasksRes] = await Promise.all([listQuery, taskQuery]);
+  const sharesPromise = supabase
+    .from('list_shares')
+    .select('owner_id, list_uuid, owner_email, member_email')
+    .then(
+      (res) => (res.error ? [] : (res.data ?? [])),
+      () => []
+    );
+
+  const [listsRes, tasksRes, sharesRows] = await Promise.all([
+    listQuery,
+    taskQuery,
+    sharesPromise,
+  ]);
   if (listsRes.error) {
     throw new Error(
       `Erro ao baixar caixas da nuvem: ${listsRes.error.message}`
@@ -372,6 +389,22 @@ export async function runCloudSync(
     throw new Error(
       `Erro ao baixar ações da nuvem: ${tasksRes.error.message}`
     );
+  }
+
+  const shareMetaByListUuid = new Map<
+    string,
+    { ownerEmail: string | null; isShared: boolean }
+  >();
+  for (const s of sharesRows as Array<{
+    owner_id: string;
+    list_uuid: string;
+    owner_email: string | null;
+    member_email: string;
+  }>) {
+    shareMetaByListUuid.set(s.list_uuid, {
+      ownerEmail: s.owner_email ?? null,
+      isShared: true,
+    });
   }
 
   const remoteLists = (listsRes.data ?? []) as RemoteTaskListRow[];
@@ -392,9 +425,9 @@ export async function runCloudSync(
     }
 
     // Evita duas caixas "Despejo" ao entrar em um novo dispositivo:
-    // se a nuvem já tem uma caixa Despejo ativa com outro UUID, o Despejo local adota o UUID remoto.
+    // considera apenas a caixa Despejo do próprio usuário
     const remoteActiveInbox = remoteLists.find(
-      (r) => r.is_inbox && r.deleted_at == null
+      (r) => r.user_id === userId && r.is_inbox && r.deleted_at == null
     );
     const localActiveInbox = localLists.find((l) => l.isInbox && !l.deletedAt);
 
@@ -406,10 +439,15 @@ export async function runCloudSync(
       !localListsByUuid.has(remoteActiveInbox.uuid)
     ) {
       const oldUuid = localActiveInbox.uuid;
-      const mergedInbox = mapRemoteListToLocal(remoteActiveInbox, syncStart);
+      const mergedInbox = mapRemoteListToLocal(
+        remoteActiveInbox,
+        syncStart,
+        userId
+      );
       if (localActiveInbox.updatedAt > mergedInbox.updatedAt) {
         await db.lists.update(localActiveInbox.id, {
           uuid: remoteActiveInbox.uuid,
+          ownerId: userId,
           syncStatus: 'pending',
         });
       } else {
@@ -432,7 +470,12 @@ export async function runCloudSync(
       }
 
       const existing = localListsByUuid.get(row.uuid);
-      const mapped = mapRemoteListToLocal(row, syncStart);
+      const mapped = mapRemoteListToLocal(
+        row,
+        syncStart,
+        userId,
+        shareMetaByListUuid.get(row.uuid)
+      );
 
       if (!existing) {
         if (mapped.deletedAt == null) {
@@ -453,6 +496,16 @@ export async function runCloudSync(
         await db.lists.update(existing.id, mapped);
         localListsByUuid.set(row.uuid, { ...mapped, id: existing.id });
         pulledLists += 1;
+      }
+    }
+
+    // Atualiza flag isShared nas caixas próprias conforme list_shares
+    for (const l of localLists) {
+      if (l.id != null && l.uuid && (!l.ownerId || l.ownerId === userId)) {
+        const nextShared = shareMetaByListUuid.has(l.uuid);
+        if (Boolean(l.isShared) !== nextShared) {
+          await db.lists.update(l.id, { isShared: nextShared });
+        }
       }
     }
 
@@ -518,9 +571,11 @@ export async function runCloudSync(
   ]);
 
   const listIdToUuid = new Map<number, string>();
+  const listIdToOwner = new Map<number, string>();
   for (const l of currentLists) {
     if (l.id != null && l.uuid) {
       listIdToUuid.set(l.id, l.uuid);
+      listIdToOwner.set(l.id, l.ownerId || userId);
     }
   }
 
@@ -562,7 +617,9 @@ export async function runCloudSync(
 
   let pushedLists = 0;
   if (listsToPush.length > 0) {
-    const payload = listsToPush.map((l) => mapLocalListToRemote(l, userId));
+    const payload = listsToPush.map((l) =>
+      mapLocalListToRemote(l, l.ownerId || userId)
+    );
     const { error } = await supabase
       .from('task_lists')
       .upsert(payload, { onConflict: 'user_id,uuid' });
@@ -592,7 +649,8 @@ export async function runCloudSync(
     const payload = tasksToPush
       .map((t) => {
         const listUuid = listIdToUuid.get(t.listId);
-        return listUuid ? mapLocalTaskToRemote(t, listUuid, userId) : null;
+        const targetOwnerId = listIdToOwner.get(t.listId) || userId;
+        return listUuid ? mapLocalTaskToRemote(t, listUuid, targetOwnerId) : null;
       })
       .filter((row): row is RemoteTaskRow => row !== null);
 

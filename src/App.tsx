@@ -27,6 +27,8 @@ import {
   CornerDownLeft,
   GripVertical,
   Menu,
+  Mic,
+  MicOff,
   MoreVertical,
   Pencil,
   Pin,
@@ -36,6 +38,7 @@ import {
   Search,
   Sparkles,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
 import { getBoxIcon } from './constants/boxes';
@@ -84,8 +87,10 @@ import {
 import { useCloudSync } from './hooks/useCloudSync';
 import { useGoogleCalendar } from './hooks/useGoogleCalendar';
 import { useLocalReminders } from './hooks/useLocalReminders';
+import { useLowStimulus } from './hooks/useLowStimulus';
 import { useMobileBackNavigation } from './hooks/useMobileBackNavigation';
 import { useTheme } from './hooks/useTheme';
+import { useVoiceCapture } from './hooks/useVoiceCapture';
 import { triggerHaptic } from './utils/haptics';
 import { AccountModal } from './components/AccountModal';
 import { AgendaView } from './components/AgendaView';
@@ -96,8 +101,10 @@ import { GoogleCalendarModal } from './components/GoogleCalendarModal';
 import { Modal } from './components/Modal';
 import { NavigationDrawer } from './components/NavigationDrawer';
 import { OverdueBanner } from './components/OverdueBanner';
+import { ProgressStatsView } from './components/ProgressStatsView';
 import { QuickDumpBar } from './components/QuickDumpBar';
 import { SearchOverlay } from './components/SearchOverlay';
+import { ShareBoxModal } from './components/ShareBoxModal';
 import { TaskFormModal } from './components/TaskFormModal';
 import { TimeBlockModal } from './components/TimeBlockModal';
 import { Toast } from './components/Toast';
@@ -164,11 +171,14 @@ function formatDueDate(
 
 export default function App() {
   const { theme, toggleTheme } = useTheme();
+  const { lowStimulus, toggleLowStimulus } = useLowStimulus();
   const quickDumpInputRef = useRef<HTMLTextAreaElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const popTimerRef = useRef<number | null>(null);
 
-  const [currentView, setCurrentView] = useState<'home' | 'agenda' | 'archived'>('home');
+  const [currentView, setCurrentView] = useState<
+    'home' | 'agenda' | 'progress' | 'archived'
+  >('home');
   const [selectedListId, setSelectedListId] = useState<number | null>(null);
   const [detailQuickInput, setDetailQuickInput] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -202,6 +212,7 @@ export default function App() {
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [gcalModalOpen, setGcalModalOpen] = useState(false);
   const [timeBlockTask, setTimeBlockTask] = useState<Task | null>(null);
+  const [shareBox, setShareBox] = useState<TaskList | null>(null);
 
   // Edição inline de micropasso no card da ação
   const [editingSubtask, setEditingSubtask] = useState<{
@@ -261,6 +272,14 @@ export default function App() {
     cloud.user?.id ?? null,
     cloud.online,
     showToast
+  );
+  const detailVoice = useVoiceCapture(
+    (spoken) => {
+      setDetailQuickInput((prev) =>
+        prev.trim() ? `${prev.trimEnd()}\n${spoken}` : spoken
+      );
+    },
+    (errMsg) => showToast(errMsg)
   );
 
   // Queries reativas do IndexedDB (ignora registros com soft-delete)
@@ -786,6 +805,7 @@ export default function App() {
   const handleDetailQuickSubmit = async (e?: FormEvent) => {
     e?.preventDefault();
     if (activeList?.id == null || detailParsedLines.length === 0) return;
+    detailVoice.stop();
     const count = await createTasksBatch(
       activeList.id,
       detailQuickInput,
@@ -1155,12 +1175,17 @@ export default function App() {
       accountModalOpen ||
       gcalModalOpen ||
       timeBlockTask !== null ||
+      shareBox !== null ||
       editingSubtask !== null ||
       reorderBoxesMode ||
       reorderTasksMode
   );
 
   const handleMobileGoBack = useCallback((): boolean => {
+    if (shareBox) {
+      setShareBox(null);
+      return selectedListId !== null || currentView !== 'home';
+    }
     if (timeBlockTask) {
       setTimeBlockTask(null);
       return selectedListId !== null || currentView !== 'home';
@@ -1226,6 +1251,7 @@ export default function App() {
     }
     return false;
   }, [
+    shareBox,
     timeBlockTask,
     gcalModalOpen,
     accountModalOpen,
@@ -1313,14 +1339,18 @@ export default function App() {
                     ? 'Arquivadas'
                     : currentView === 'agenda'
                       ? 'Agenda de Hoje'
-                      : 'ToDoMind'}
+                      : currentView === 'progress'
+                        ? 'Meu progresso'
+                        : 'ToDoMind'}
                 </h1>
                 <span className="header-subtitle">
                   {currentView === 'archived'
                     ? `${archivedLists.length} caixa${archivedLists.length === 1 ? '' : 's'} pausada${archivedLists.length === 1 ? '' : 's'}`
                     : currentView === 'agenda'
                       ? `${todayAgendaCount} ${todayAgendaCount === 1 ? 'item hoje' : 'itens hoje'}`
-                      : `${activeLists.length} caixa${activeLists.length === 1 ? '' : 's'} · ${totalPending} ${totalPending === 1 ? 'ação pendente' : 'ações pendentes'}`}
+                      : currentView === 'progress'
+                        ? 'Foco nas suas conquistas'
+                        : `${activeLists.length} caixa${activeLists.length === 1 ? '' : 's'} · ${totalPending} ${totalPending === 1 ? 'ação pendente' : 'ações pendentes'}`}
                 </span>
               </div>
             </>
@@ -1384,6 +1414,15 @@ export default function App() {
               onCreateCalendarEvent={() => openCreateTask(true)}
               onOpenTimeBlock={(task) => setTimeBlockTask(task)}
               onOpenCalendarSettings={() => setGcalModalOpen(true)}
+            />
+          ) : currentView === 'progress' ? (
+            <ProgressStatsView
+              lists={allSortedLists}
+              tasks={allTasks ?? []}
+              onOpenBox={(listId) => {
+                setCurrentView('home');
+                setSelectedListId(listId);
+              }}
             />
           ) : currentView === 'archived' ? (
             <section className="archived-stack" aria-label="Caixas arquivadas">
@@ -1459,6 +1498,7 @@ export default function App() {
                 inboxId={inboxList?.id ?? null}
                 inputRef={quickDumpInputRef}
                 onDump={handleDumpTasks}
+                onVoiceMessage={showToast}
               />
 
               <OverdueBanner
@@ -1566,6 +1606,22 @@ export default function App() {
           )
         ) : (
           <div className="detail-stack">
+            {activeList.sharedByEmail && (
+              <div className="reusable-bar">
+                <span>
+                  Caixa compartilhada por <strong>{activeList.sharedByEmail}</strong>
+                </span>
+                <button
+                  type="button"
+                  className="btn-reset-checklist"
+                  onClick={() => setShareBox(activeList)}
+                >
+                  <Users size={13} />
+                  <span>Detalhes</span>
+                </button>
+              </div>
+            )}
+
             {activeList.archivedAt && (
               <div className="reusable-bar">
                 <span>Esta caixa está arquivada</span>
@@ -1628,25 +1684,58 @@ export default function App() {
                 className="detail-quick-textarea"
                 rows={detailTextareaRows}
                 placeholder={
-                  'Adicionar rápido...\nPule linha (Enter) para criar várias ações de uma vez'
+                  detailVoice.listening
+                    ? 'Ouvindo... fale sua ação (diga "nova linha" para separar itens)'
+                    : 'Adicionar rápido...\nPule linha (Enter) para criar várias ações de uma vez'
                 }
                 value={detailQuickInput}
                 onChange={(e) => setDetailQuickInput(e.target.value)}
                 onKeyDown={handleDetailQuickKeyDown}
               />
-              <button
-                type="submit"
-                className="btn-dump-submit"
-                disabled={detailParsedLines.length === 0}
-              >
-                <CornerDownLeft size={15} />
-                <span>
-                  {detailParsedLines.length > 1
-                    ? `Adicionar (${detailParsedLines.length})`
-                    : 'Adicionar'}
-                </span>
-              </button>
+              <div className="quick-dump-btn-col">
+                <button
+                  type="submit"
+                  className="btn-dump-submit"
+                  disabled={detailParsedLines.length === 0}
+                >
+                  <CornerDownLeft size={15} />
+                  <span>
+                    {detailParsedLines.length > 1
+                      ? `Adicionar (${detailParsedLines.length})`
+                      : 'Adicionar'}
+                  </span>
+                </button>
+                {detailVoice.supported && (
+                  <button
+                    type="button"
+                    className={`btn-voice-capture ${detailVoice.listening ? 'is-listening' : ''}`}
+                    aria-label={
+                      detailVoice.listening
+                        ? 'Parar ditado por voz'
+                        : 'Ditar ação por voz'
+                    }
+                    title={
+                      detailVoice.listening
+                        ? 'Parar captura por voz'
+                        : 'Ditar ação por voz'
+                    }
+                    onClick={detailVoice.toggle}
+                  >
+                    {detailVoice.listening ? (
+                      <MicOff size={15} />
+                    ) : (
+                      <Mic size={15} />
+                    )}
+                    <span>{detailVoice.listening ? 'Ouvindo' : 'Voz'}</span>
+                  </button>
+                )}
+              </div>
             </form>
+            {detailVoice.interimText && (
+              <p className="voice-interim-preview">
+                🎙️ {detailVoice.interimText}...
+              </p>
+            )}
 
             {activeList.isReusable && activeHasCheckedItems && (
               <div className="reusable-bar">
@@ -1789,6 +1878,7 @@ export default function App() {
         remindersEnabled={remindersEnabled}
         remindersSupported={remindersSupported}
         theme={theme}
+        lowStimulus={lowStimulus}
         cloudConfigured={cloud.configured}
         cloudUserEmail={cloud.user?.email ?? null}
         cloudSyncState={cloud.syncState}
@@ -1807,6 +1897,11 @@ export default function App() {
           setSelectedListId(null);
           setReorderBoxesMode(false);
         }}
+        onSelectProgress={() => {
+          setCurrentView('progress');
+          setSelectedListId(null);
+          setReorderBoxesMode(false);
+        }}
         onSelectArchived={() => {
           setCurrentView('archived');
           setSelectedListId(null);
@@ -1819,6 +1914,14 @@ export default function App() {
         }}
         onToggleReminders={() => void handleToggleReminders()}
         onToggleTheme={toggleTheme}
+        onToggleLowStimulus={() => {
+          toggleLowStimulus();
+          showToast(
+            lowStimulus
+              ? 'Modo baixo estímulo desativado'
+              : 'Modo baixo estímulo ativado'
+          );
+        }}
         onOpenBackup={() => setBackupModalOpen(true)}
       />
 
@@ -1875,6 +1978,25 @@ export default function App() {
               <Pencil size={17} />
               <span>Editar caixa (nome, cor, ícone)</span>
             </button>
+
+            {!menuList.isInbox && (
+              <button
+                type="button"
+                className="action-sheet-item"
+                onClick={() => {
+                  const target = menuList;
+                  setMenuList(null);
+                  setShareBox(target);
+                }}
+              >
+                <Users size={17} />
+                <span>
+                  {menuList.sharedByEmail
+                    ? 'Ver compartilhamento'
+                    : 'Compartilhar caixa'}
+                </span>
+              </button>
+            )}
 
             {menuList.isReusable && (
               <button
@@ -2034,6 +2156,22 @@ export default function App() {
         onOpenAgenda={() => {
           setCurrentView('agenda');
           setSelectedListId(null);
+        }}
+      />
+
+      {/* Modal Compartilhar Caixa */}
+      <ShareBoxModal
+        open={Boolean(shareBox)}
+        list={shareBox}
+        cloud={cloud}
+        onClose={() => setShareBox(null)}
+        onOpenAccount={() => setAccountModalOpen(true)}
+        onToast={showToast}
+        onLeftSharedBox={(leftId) => {
+          if (selectedListId === leftId) {
+            setSelectedListId(null);
+            setReorderTasksMode(false);
+          }
         }}
       />
     </div>

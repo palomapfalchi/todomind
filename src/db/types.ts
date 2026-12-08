@@ -49,6 +49,9 @@ export interface TaskList {
   sortMode?: ListSortMode;
   isReusable?: boolean;
   calendarAutoSync?: boolean;
+  ownerId?: string | null;
+  sharedByEmail?: string | null;
+  isShared?: boolean;
   archivedAt?: number | null;
   createdAt: number;
   updatedAt: number;
@@ -73,6 +76,7 @@ export interface Task {
   energy?: EnergyLevel | null;
   calendarSync?: boolean;
   googleEventId?: string | null;
+  ownerId?: string | null;
   createdAt: number;
   updatedAt: number;
   syncStatus?: SyncStatus;

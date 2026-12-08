@@ -5,16 +5,18 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from 'react';
-import { CornerDownLeft } from 'lucide-react';
+import { CornerDownLeft, Mic, MicOff } from 'lucide-react';
 import { getBoxIcon } from '../constants/boxes';
 import { parseBatchLines } from '../db/repositories';
 import type { TaskList } from '../db/types';
+import { useVoiceCapture } from '../hooks/useVoiceCapture';
 
 interface QuickDumpBarProps {
   lists: TaskList[];
   inboxId: number | null;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   onDump: (listId: number, rawText: string) => Promise<number>;
+  onVoiceMessage?: (message: string) => void;
 }
 
 export function QuickDumpBar({
@@ -22,10 +24,18 @@ export function QuickDumpBar({
   inboxId,
   inputRef,
   onDump,
+  onVoiceMessage,
 }: QuickDumpBarProps) {
   const [text, setText] = useState('');
   const [selectedListId, setSelectedListId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const voice = useVoiceCapture(
+    (spoken) => {
+      setText((prev) => (prev.trim() ? `${prev.trimEnd()}\n${spoken}` : spoken));
+    },
+    (errMsg) => onVoiceMessage?.(errMsg)
+  );
 
   const effectiveListId = useMemo(() => {
     if (selectedListId != null && lists.some((l) => l.id === selectedListId)) {
@@ -43,6 +53,7 @@ export function QuickDumpBar({
 
   const triggerDump = async () => {
     if (effectiveListId == null || parsedLines.length === 0 || saving) return;
+    voice.stop();
     setSaving(true);
     try {
       await onDump(effectiveListId, text);
@@ -58,8 +69,6 @@ export function QuickDumpBar({
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    // Enter quebra linha naturalmente (para criar várias tarefas de uma vez no celular e PC).
-    // Ctrl+Enter / Cmd+Enter envia rapidamente pelo teclado no PC.
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       void triggerDump();
@@ -75,26 +84,55 @@ export function QuickDumpBar({
             className="quick-dump-textarea"
             rows={textareaRows}
             placeholder={
-              'Tirar da cabeça...\nPule linha (Enter) para criar várias ações de uma vez'
+              voice.listening
+                ? 'Ouvindo... fale sua ideia (diga "nova linha" para separar itens)'
+                : 'Tirar da cabeça...\nPule linha (Enter) para criar várias ações de uma vez'
             }
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={handleKeyDown}
           />
 
-          <button
-            type="submit"
-            className="btn-dump-submit"
-            disabled={parsedLines.length === 0 || effectiveListId == null || saving}
-          >
-            <CornerDownLeft size={15} />
-            <span>
-              {parsedLines.length > 1
-                ? `Salvar (${parsedLines.length})`
-                : 'Salvar'}
-            </span>
-          </button>
+          <div className="quick-dump-btn-col">
+            <button
+              type="submit"
+              className="btn-dump-submit"
+              disabled={
+                parsedLines.length === 0 || effectiveListId == null || saving
+              }
+            >
+              <CornerDownLeft size={15} />
+              <span>
+                {parsedLines.length > 1
+                  ? `Salvar (${parsedLines.length})`
+                  : 'Salvar'}
+              </span>
+            </button>
+
+            {voice.supported && (
+              <button
+                type="button"
+                className={`btn-voice-capture ${voice.listening ? 'is-listening' : ''}`}
+                aria-label={
+                  voice.listening ? 'Parar ditado por voz' : 'Ditar por voz'
+                }
+                title={
+                  voice.listening
+                    ? 'Parar captura por voz'
+                    : 'Ditar ideias por voz (pt-BR)'
+                }
+                onClick={voice.toggle}
+              >
+                {voice.listening ? <MicOff size={15} /> : <Mic size={15} />}
+                <span>{voice.listening ? 'Ouvindo' : 'Voz'}</span>
+              </button>
+            )}
+          </div>
         </div>
+
+        {voice.interimText && (
+          <p className="voice-interim-preview">🎙️ {voice.interimText}...</p>
+        )}
 
         <div className="quick-dump-footer">
           <div

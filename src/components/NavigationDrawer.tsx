@@ -9,7 +9,9 @@ import {
   CheckCircle2,
   Cloud,
   CloudOff,
+  EyeOff,
   HardDriveDownload,
+  Heart,
   LayoutGrid,
   LogIn,
   Moon,
@@ -22,7 +24,7 @@ import type { CloudSyncState } from '../hooks/useCloudSync';
 
 interface NavigationDrawerProps {
   open: boolean;
-  currentView: 'home' | 'agenda' | 'archived';
+  currentView: 'home' | 'agenda' | 'progress' | 'archived';
   todayAgendaCount: number;
   archivedCount: number;
   canReorderBoxes: boolean;
@@ -30,6 +32,7 @@ interface NavigationDrawerProps {
   remindersEnabled: boolean;
   remindersSupported: boolean;
   theme: 'light' | 'dark';
+  lowStimulus: boolean;
   cloudConfigured: boolean;
   cloudUserEmail: string | null;
   cloudSyncState: CloudSyncState;
@@ -41,10 +44,12 @@ interface NavigationDrawerProps {
   onSyncNow: () => void;
   onSelectHome: () => void;
   onSelectAgenda: () => void;
+  onSelectProgress: () => void;
   onSelectArchived: () => void;
   onToggleReorderBoxes: () => void;
   onToggleReminders: () => void;
   onToggleTheme: () => void;
+  onToggleLowStimulus: () => void;
   onOpenBackup: () => void;
 }
 
@@ -58,6 +63,7 @@ export function NavigationDrawer({
   remindersEnabled,
   remindersSupported,
   theme,
+  lowStimulus,
   cloudConfigured,
   cloudUserEmail,
   cloudSyncState,
@@ -69,10 +75,12 @@ export function NavigationDrawer({
   onSyncNow,
   onSelectHome,
   onSelectAgenda,
+  onSelectProgress,
   onSelectArchived,
   onToggleReorderBoxes,
   onToggleReminders,
   onToggleTheme,
+  onToggleLowStimulus,
   onOpenBackup,
 }: NavigationDrawerProps) {
   useEffect(() => {
@@ -109,7 +117,7 @@ export function NavigationDrawer({
           <div>
             <h2 className="drawer-brand">ToDoMind</h2>
             <span className="drawer-version">
-              v4.0 · Offline-first + Agenda
+              v4.5 · Offline-first + Nuvem + Voz
             </span>
           </div>
           <button
@@ -232,6 +240,18 @@ export function NavigationDrawer({
 
             <button
               type="button"
+              className={`drawer-item ${currentView === 'progress' ? 'is-active' : ''}`}
+              onClick={() => {
+                onSelectProgress();
+                onClose();
+              }}
+            >
+              <Heart size={17} />
+              <span className="drawer-item-text">Meu progresso</span>
+            </button>
+
+            <button
+              type="button"
               className={`drawer-item ${currentView === 'archived' ? 'is-active' : ''}`}
               onClick={() => {
                 onSelectArchived();
@@ -304,6 +324,18 @@ export function NavigationDrawer({
 
           <div className="drawer-section">
             <span className="drawer-section-label">Preferências & Dados</span>
+
+            <button
+              type="button"
+              className={`drawer-item ${lowStimulus ? 'is-active' : ''}`}
+              onClick={onToggleLowStimulus}
+            >
+              <EyeOff size={17} />
+              <span className="drawer-item-text">Modo baixo estímulo</span>
+              <span className="drawer-pill-state">
+                {lowStimulus ? 'Ativo' : 'Off'}
+              </span>
+            </button>
 
             <button
               type="button"

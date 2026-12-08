@@ -6,16 +6,20 @@ Veja o plano completo das próximas versões em [ROADMAP.md](./ROADMAP.md).
 
 ## Stack
 - Vite + React + TypeScript
-- Dexie (`dexie` + `dexie-react-hooks`) — Schema `v6` (UUID + soft-delete + sync + Google Agenda)
-- Supabase (`@supabase/supabase-js`) — Auth (E-mail/Senha e Magic Link), Postgres com RLS e Edge Function (`google-calendar`)
+- Dexie (`dexie` + `dexie-react-hooks`) — Schema `v7` (UUID + soft-delete + sync + Google Agenda + compartilhamento)
+- Supabase (`@supabase/supabase-js`) — Auth (E-mail/Senha, Magic Link e Google), Postgres com RLS (`list_shares`) e Edge Function (`google-calendar`)
 - `vite-plugin-pwa` (Workbox + App Shortcuts)
-- CSS puro com tema claro/escuro automático + alternância manual
+- Web Speech API (`pt-BR`) para captura por voz
+- CSS puro com tema claro/escuro + Modo Baixo Estímulo
 - Lucide React (ícones)
 
-## Funcionalidades (v4.0)
+## Funcionalidades (v4.5)
+- **Captura por voz (`pt-BR`):** dite tarefas direto na barra de Despejo ou dentro de qualquer caixa (dizendo *"nova linha"* para criar várias ações)
+- **Compartilhamento de caixas:** compartilhe caixas específicas (como *Mercado*) por e-mail pelo menu `⋮` da caixa
+- **Assistente de micropassos, Progresso Gentil & Modo Baixo Estímulo:** quebre tarefas em 3–5 passos com 1 toque (offline), acompanhe conquistas sem culpa em **Meu progresso** e ative a paleta neutra de baixo estímulo pelo Menu `☰`
 - **Google Agenda & Agenda de Hoje:** checkbox `[ ] Incluir no Google Agenda` em cada ação (e padrão opcional por caixa, como *Compromissos*), visão **Agenda de Hoje** (Hoje e Próximos 7 dias), **Time-blocking em 1 toque** e conexão OAuth segura via Supabase Edge Function
 - **Navegação mobile por gesto de voltar:** suporte ao gesto nativo de voltar do Android (`popstate`) + gesto de deslizar da esquerda para a direita para retornar à tela anterior sem fechar o app
-- **Login & Nuvem Offline-First (Supabase):** entre com **e-mail + senha** ou **Magic Link** pelo Menu `☰`; migração automática dos dados locais ao criar conta e sincronização silenciosa em segundo plano mantendo o app 100% instantâneo offline
+- **Login & Nuvem Offline-First (Supabase):** entre com **Google**, **e-mail + senha** ou **Magic Link** pelo Menu `☰`; migração automática dos dados locais ao criar conta e sincronização silenciosa em segundo plano mantendo o app 100% instantâneo offline
 - **Interface limpa com Menu Hambúrguer (`☰`) e menu `⋮` nas caixinhas:** tela inicial minimalista (apenas `☰` e `🔍` no topo), reunindo conta/nuvem, reordenação, lembretes, arquivadas, tema e backup no drawer lateral
 - **Visual em Caixas (Grid Bento uniforme):** caixas com altura fixa exibindo o nome completo e os 2 primeiros itens pendentes, cor, ícone, fixação no topo e arquivamento de caixas pausadas
 - **Busca global instantânea (`🔍`) & Filtros rápidos:** pesquise em todas as caixas, notas e micropassos e filtre por tempo livre (`Até 5/15/30 min`), energia ou prioridade

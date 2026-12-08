@@ -75,11 +75,11 @@ Plano de evolução do **ToDoMind** com foco em organização visual em caixas, 
 
 ---
 
-## v4.5+ — Expansão & Comando de Voz (Próxima)
-- [ ] **Login com Google (OAuth provider):** opção de entrar com conta Google no Supabase além de e-mail + senha e Magic Link
-- [ ] **Captura por voz (Web Speech API):** ditar ideias direto para a caixa *Despejo* ou para uma caixa específica
-- [ ] Compartilhamento de caixas específicas com outras pessoas (ex.: caixa *Mercado* compartilhada com família)
-- [ ] Assistente opcional para quebrar uma tarefa complexa em 3 a 5 micropassos automaticamente
-- [ ] Estatísticas gentis de progresso (foco no que foi feito, sem punição por sequências perdidas)
-- [ ] **Modo Foco / Agora:** ocultar todas as caixas e focar em 1 a 3 ações com timer visual suave (5 / 15 / 25 min)
-- [ ] **Modo Baixo Estímulo:** paleta mais neutra e menos badges na tela para dias de sobrecarga sensorial
+## v4.5 — Expansão, Compartilhamento & Comando de Voz (Concluída)
+- [x] Migration Dexie `v7` (`ownerId`, `sharedByEmail`, `isShared`) + tabela `list_shares` e políticas RLS compartilhadas no Supabase
+- [x] **Login com Google (OAuth provider):** botão *"Entrar com Google"* integrado ao modal de Conta no Menu `☰` (além de e-mail + senha e Magic Link)
+- [x] **Captura por voz (Web Speech API `pt-BR`):** ditar ideias direto para a caixa *Despejo* ou para qualquer caixa específica (suportando *"nova linha"* para criar vários itens)
+- [x] **Compartilhamento de caixas específicas:** convidar pessoas por e-mail pelo menu `⋮` da caixa (ex.: *Mercado* compartilhada com família) com edição colaborativa sincronizada
+- [x] **Assistente opcional de micropassos:** botão *"Sugerir passos"* no formulário da ação que quebra tarefas complexas em 3 a 5 micropassos editáveis (100% offline-first)
+- [x] **Estatísticas gentis de progresso:** visão **Meu progresso** no Menu `☰` celebrando conquistas do dia, dos últimos 7 dias e micropassos — sem punição por sequências perdidas
+- [x] **Modo Baixo Estímulo:** alternador no Menu `☰` aplicando paleta neutra, ocultando badges secundários e reduzindo movimento para dias de sobrecarga sensorial

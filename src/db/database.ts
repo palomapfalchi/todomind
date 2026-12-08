@@ -158,6 +158,32 @@ export class ToDoMindDatabase extends Dexie {
             task.googleEventId = task.googleEventId ?? null;
           });
       });
+
+    // Migration v7 (v4.5): Compartilhamento de caixas específicas (ownerId, sharedByEmail, isShared)
+    this.version(7)
+      .stores({
+        lists:
+          '++id, uuid, name, pinned, order, isInbox, isReusable, calendarAutoSync, ownerId, isShared, archivedAt, syncStatus, deletedAt, createdAt, updatedAt',
+        tasks:
+          '++id, uuid, listId, completed, priority, dueDate, dueTime, energy, estimatedMinutes, calendarSync, googleEventId, ownerId, order, syncStatus, deletedAt, createdAt, updatedAt',
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table('lists')
+          .toCollection()
+          .modify((list: Partial<TaskList>) => {
+            list.ownerId = list.ownerId ?? null;
+            list.sharedByEmail = list.sharedByEmail ?? null;
+            list.isShared = list.isShared ?? false;
+          });
+
+        await tx
+          .table('tasks')
+          .toCollection()
+          .modify((task: Partial<Task>) => {
+            task.ownerId = task.ownerId ?? null;
+          });
+      });
   }
 }
 

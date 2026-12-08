@@ -2798,3 +2798,414 @@ body {
   color: var(--primary-text);
   border-color: var(--primary);
 }
+
+/* --- v4.5: Captura por Voz, Assistente de Passos, Compartilhamento, Progresso Gentil e Baixo Estímulo --- */
+
+.quick-dump-btn-col {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.btn-voice-capture {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-voice-capture.is-listening {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger);
+  animation: voice-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes voice-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.65;
+  }
+}
+
+.voice-interim-preview {
+  margin: 0;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--box-tint);
+  color: var(--primary);
+  font-size: 0.75rem;
+  font-style: italic;
+}
+
+/* Assistente de micropassos */
+.subtask-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.btn-assist-steps {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--primary);
+  background: var(--box-tint);
+  color: var(--primary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-assist-steps:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.assist-preview-box {
+  margin-bottom: 8px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  border: 1px dashed var(--primary);
+  background: var(--box-tint);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.assist-preview-title {
+  margin: 0;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.assist-preview-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.77rem;
+  line-height: 1.35;
+}
+
+.assist-preview-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* Compartilhamento de caixa */
+.share-members-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.share-members-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.share-member-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 0.8rem;
+}
+
+/* Estatísticas gentis de progresso */
+.progress-stack {
+  max-width: 640px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.progress-hero-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: var(--box-tint);
+  border: 1px solid var(--box-border);
+}
+
+.progress-hero-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: var(--primary);
+  color: var(--primary-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.progress-hero-text strong {
+  display: block;
+  font-size: 0.88rem;
+  margin-bottom: 3px;
+}
+
+.progress-hero-text p {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.progress-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+@media (min-width: 520px) {
+  .progress-kpi-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.progress-kpi-card {
+  padding: 12px 10px;
+  border-radius: 13px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+}
+
+.progress-kpi-value {
+  font-size: 1.3rem;
+  font-weight: 800;
+  color: var(--primary);
+  line-height: 1.1;
+}
+
+.progress-kpi-label {
+  font-size: 0.71rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.progress-chart-card {
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.progress-section-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--primary);
+}
+
+.progress-section-head h3 {
+  margin: 0;
+  font-size: 0.83rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.progress-bars-row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  align-items: end;
+  padding-top: 4px;
+}
+
+.progress-bar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.progress-bar-num {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.progress-bar-col.is-today .progress-bar-num,
+.progress-bar-col.is-today .progress-bar-day {
+  color: var(--primary);
+  font-weight: 800;
+}
+
+.progress-bar-track {
+  width: 100%;
+  max-width: 28px;
+  height: 76px;
+  border-radius: 999px;
+  background: var(--bg);
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+  padding: 2px;
+}
+
+.progress-bar-fill {
+  width: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+  transition: height 0.25s ease;
+}
+
+.progress-bar-fill.is-empty {
+  background: var(--border);
+}
+
+.progress-bar-day {
+  font-size: 0.69rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.progress-chart-note {
+  margin: 0;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.progress-top-boxes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.progress-box-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--box-border);
+  background: var(--box-tint);
+  color: var(--box-accent);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.progress-wins-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.progress-win-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+
+.progress-win-check {
+  color: var(--prio-baixa-text);
+  flex-shrink: 0;
+}
+
+.progress-win-title {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Modo Baixo Estímulo (paleta neutra + menos badges + menos movimento) */
+:root[data-low-stimulus='true'] {
+  --primary: #475569;
+  --primary-text: #ffffff;
+  --box-accent: #475569;
+  --box-tint: rgba(100, 116, 139, 0.08);
+  --box-border: rgba(100, 116, 139, 0.24);
+}
+
+:root[data-theme='dark'][data-low-stimulus='true'] {
+  --primary: #94a3b8;
+  --primary-text: #0f172a;
+  --box-accent: #94a3b8;
+  --box-tint: rgba(148, 163, 184, 0.1);
+  --box-border: rgba(148, 163, 184, 0.24);
+}
+
+:root[data-low-stimulus='true'] [data-color] {
+  --box-accent: #64748b !important;
+  --box-tint: rgba(100, 116, 139, 0.08) !important;
+  --box-border: rgba(100, 116, 139, 0.24) !important;
+}
+
+:root[data-theme='dark'][data-low-stimulus='true'] [data-color] {
+  --box-accent: #94a3b8 !important;
+  --box-tint: rgba(148, 163, 184, 0.1) !important;
+  --box-border: rgba(148, 163, 184, 0.22) !important;
+}
+
+:root[data-low-stimulus='true'] .badge-energy-baixa,
+:root[data-low-stimulus='true'] .badge-energy-media,
+:root[data-low-stimulus='true'] .badge-energy-alta,
+:root[data-low-stimulus='true'] .badge-time,
+:root[data-low-stimulus='true'] .box-subtask-chip {
+  display: none;
+}
+
+:root[data-low-stimulus='true'] .badge-alta,
+:root[data-low-stimulus='true'] .badge-media,
+:root[data-low-stimulus='true'] .badge-baixa,
+:root[data-low-stimulus='true'] .badge-gcal,
+:root[data-low-stimulus='true'] .badge-overdue-gentle {
+  background: var(--surface-hover);
+  color: var(--text-muted);
+}
+
+:root[data-low-stimulus='true'] * {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+}

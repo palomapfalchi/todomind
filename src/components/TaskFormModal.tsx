@@ -11,9 +11,11 @@ import {
   CalendarPlus,
   Clock,
   Plus,
+  Sparkles,
   X,
 } from 'lucide-react';
 import { createSubtaskId, getLocalDateString } from '../db/repositories';
+import { suggestMicrosteps } from '../utils/microstepsAssistant';
 import {
   ESTIMATED_MINUTES_OPTIONS,
   type EnergyLevel,
@@ -79,6 +81,8 @@ export function TaskFormModal({
   const [calendarSync, setCalendarSync] = useState(false);
   const [subtasks, setSubtasks] = useState<Subtask[]>([]);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
+  const [suggestedSteps, setSuggestedSteps] = useState<string[]>([]);
+  const [suggestionVariant, setSuggestionVariant] = useState(0);
 
   useEffect(() => {
     if (open) {
@@ -101,8 +105,30 @@ export function TaskFormModal({
       setCalendarSync(autoCalendar);
       setSubtasks(initialTask?.subtasks ? [...initialTask.subtasks] : []);
       setNewSubtaskTitle('');
+      setSuggestedSteps([]);
+      setSuggestionVariant(0);
     }
   }, [open, initialTask, defaultListId, defaultCalendarSync, lists]);
+
+  const handleSuggestMicrosteps = () => {
+    const nextVariant = suggestedSteps.length > 0 ? suggestionVariant + 1 : 0;
+    const steps = suggestMicrosteps(title, description, nextVariant);
+    setSuggestedSteps(steps);
+    setSuggestionVariant(nextVariant);
+  };
+
+  const handleApplySuggestedSteps = () => {
+    if (suggestedSteps.length === 0) return;
+    setSubtasks((prev) => [
+      ...prev,
+      ...suggestedSteps.map((stepTitle) => ({
+        id: createSubtaskId(),
+        title: stepTitle,
+        completed: false,
+      })),
+    ]);
+    setSuggestedSteps([]);
+  };
 
   const handleAddSubtask = () => {
     const trimmed = newSubtaskTitle.trim();
@@ -382,9 +408,52 @@ export function TaskFormModal({
         </div>
 
         <div className="form-group">
-          <span className="form-label">
-            Micropassos / Subtarefas ({subtasks.length})
-          </span>
+          <div className="subtask-section-head">
+            <span className="form-label" style={{ marginBottom: 0 }}>
+              Micropassos / Subtarefas ({subtasks.length})
+            </span>
+            <button
+              type="button"
+              className="btn-assist-steps"
+              disabled={!title.trim()}
+              title="Quebrar esta tarefa em 3 a 5 micropassos automaticamente"
+              onClick={handleSuggestMicrosteps}
+            >
+              <Sparkles size={12} />
+              <span>
+                {suggestedSteps.length > 0 ? 'Outra opção' : 'Sugerir passos'}
+              </span>
+            </button>
+          </div>
+
+          {suggestedSteps.length > 0 && (
+            <div className="assist-preview-box">
+              <p className="assist-preview-title">
+                Sugestão de micropassos (você pode editar depois):
+              </p>
+              <ol className="assist-preview-list">
+                {suggestedSteps.map((step, i) => (
+                  <li key={`${i}-${step}`}>{step}</li>
+                ))}
+              </ol>
+              <div className="assist-preview-actions">
+                <button
+                  type="button"
+                  className="btn-inline-done"
+                  onClick={handleApplySuggestedSteps}
+                >
+                  Adicionar {suggestedSteps.length} passos
+                </button>
+                <button
+                  type="button"
+                  className="btn-sort-pill"
+                  onClick={() => setSuggestedSteps([])}
+                >
+                  Dispensar
+                </button>
+              </div>
+            </div>
+          )}
 
           {subtasks.length > 0 && (
             <ul className="subtask-editor-list">

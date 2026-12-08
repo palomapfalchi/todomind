@@ -8,6 +8,7 @@ import {
   Pin,
   Plus,
   RotateCcw,
+  Users,
 } from 'lucide-react';
 import { getBoxIcon } from '../constants/boxes';
 import type { Task, TaskList } from '../db/types';
@@ -98,6 +99,13 @@ export function BoxCard({
           <h2 className="box-card-title" title={list.name}>
             {list.name}
           </h2>
+          {list.isShared && (
+            <Users
+              size={11}
+              className="reusable-inline-icon"
+              aria-label="Caixa compartilhada"
+            />
+          )}
           {list.isReusable && (
             <RotateCcw
               size={11}
